@@ -1,5 +1,6 @@
 mod app;
 mod cli;
+mod gallery;
 mod image;
 mod ui;
 
@@ -9,7 +10,7 @@ use std::error::Error;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let args = cli::parse();
-    let mut app = AppState::new(args.image)?;
+    let mut app = AppState::new(&args.image)?;
 
     ratatui::run(|terminal| {
         loop {
