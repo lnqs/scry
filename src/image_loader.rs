@@ -1,4 +1,4 @@
-use crate::image::Image;
+use crate::image::{Image, ImageQuality};
 use ratatui_image::picker::Picker;
 use std::error::Error;
 use std::path::Path;
@@ -6,11 +6,7 @@ use std::sync::Arc;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use uuid::Uuid;
 
-type JobId = Uuid;
-
-pub struct ImageLoadJob {
-    pub id: JobId,
-}
+pub type JobId = Uuid;
 
 pub struct ImageLoadResult {
     pub id: JobId,
@@ -35,7 +31,7 @@ impl ImageLoader {
         )
     }
 
-    pub fn request(&self, path: &Path) -> ImageLoadJob {
+    pub fn request(&self, path: &Path) -> JobId {
         let id = Uuid::new_v4();
         let picker = self.picker.clone();
         let path_buf = path.to_owned();
@@ -44,11 +40,11 @@ impl ImageLoader {
         tokio::task::spawn_blocking(move || {
             let result = ImageLoadResult {
                 id,
-                image: Image::new(&picker, &path_buf),
+                image: Image::new(&picker, &path_buf, ImageQuality::Reduced),
             };
             let _ = channel.send(result);
         });
 
-        ImageLoadJob { id }
+        id
     }
 }

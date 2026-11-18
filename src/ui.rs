@@ -65,9 +65,9 @@ fn render_image(app: &mut AppState, frame: &mut Frame<'_>, area: Rect) {
         ImageView::Empty => render_centered_message(frame, "No Image", area),
         ImageView::Loading(_) => render_centered_message(frame, "Loading...", area),
         ImageView::Ready(image) => {
-            let size = image
-                .protocol_mut()
-                .size_for(Resize::Fit(None), area.as_size());
+            let mut borrowed_image = image.borrow_mut();
+            let protocol = borrowed_image.protocol_mut();
+            let size = protocol.size_for(Resize::Fit(None), area.as_size());
             let image_widget = StatefulImage::default().resize(Resize::Fit(None));
             frame.render_stateful_widget(
                 image_widget,
@@ -75,7 +75,7 @@ fn render_image(app: &mut AppState, frame: &mut Frame<'_>, area: Rect) {
                     Constraint::Length(size.width),
                     Constraint::Length(size.height),
                 ),
-                image.protocol_mut(),
+                protocol,
             );
         }
         ImageView::Failed(error) => {
@@ -123,10 +123,12 @@ fn render_metadata(app: &AppState, frame: &mut Frame<'_>, area: Rect) {
     let layout = create_metadata_layout(area);
 
     if let ImageView::Ready(image) = app.image() {
-        let image_size = format!("{}x{} px", image.dimensions().0, image.dimensions().1);
+        let borrowed_image = image.borrow();
+        let dimensions = borrowed_image.dimensions();
+        let image_size = format!("{}x{} px", dimensions.0, dimensions.1);
         frame.render_widget(image_size, layout.dimensions);
 
-        let file_size = humansize::format_size(image.file_size(), humansize::BINARY);
+        let file_size = humansize::format_size(borrowed_image.file_size(), humansize::BINARY);
         frame.render_widget(file_size, layout.file_size);
     };
 }

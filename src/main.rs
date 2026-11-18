@@ -2,6 +2,7 @@ mod app;
 mod cli;
 mod gallery;
 mod image;
+mod image_cache;
 mod image_loader;
 mod ui;
 
@@ -11,10 +12,12 @@ use image_loader::ImageLoader;
 use ratatui_image::picker::Picker;
 use std::error::Error;
 use tokio::select;
+use vips::VipsInstance;
 
 fn main() -> Result<(), Box<dyn Error>> {
     let args = cli::parse();
     let picker = Picker::from_query_stdio()?;
+    let _vips = VipsInstance::new("scry", true)?;
 
     ratatui::run(|terminal| {
         let runtime = tokio::runtime::Runtime::new()?;

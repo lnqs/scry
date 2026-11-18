@@ -1,10 +1,14 @@
 use crate::gallery::Gallery;
-use crate::image::Image;
-use crate::image_loader::{ImageLoadJob, ImageLoadResult, ImageLoader};
+use crate::image::ImageQuality;
+use crate::image_cache::{CacheKey, ImageCache, SharedImage};
+use crate::image_loader::{ImageLoadResult, ImageLoader, JobId};
 use crossterm::event::KeyCode;
 use crossterm::event::{Event, KeyEvent};
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::error::Error;
 use std::path::Path;
+use std::rc::Rc;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum AppAction {
@@ -14,14 +18,16 @@ pub enum AppAction {
 
 pub enum ImageView {
     Empty,
-    Loading(ImageLoadJob),
-    Ready(Box<Image>),
+    Loading(JobId),
+    Ready(SharedImage),
     Failed(Box<dyn Error>),
 }
 
 pub struct AppState {
     image_loader: ImageLoader,
     gallery: Gallery,
+    image_cache: ImageCache,
+    in_flight: HashMap<CacheKey, JobId>,
     image: ImageView,
 }
 
@@ -30,9 +36,11 @@ impl AppState {
         let mut instance = Self {
             image_loader,
             gallery: Gallery::new(path)?,
+            image_cache: ImageCache::new(),
+            in_flight: HashMap::new(),
             image: ImageView::Empty,
         };
-        instance.request_current_image();
+        instance.update_images();
         Ok(instance)
     }
 
@@ -56,12 +64,31 @@ impl AppState {
     }
 
     pub fn handle_image_load_result(&mut self, result: ImageLoadResult) -> AppAction {
-        if let ImageView::Loading(ref job) = self.image
-            && job.id == result.id
-        {
-            match result.image {
-                Ok(image) => self.image = ImageView::Ready(Box::new(image)),
-                Err(error) => self.image = ImageView::Failed(error),
+        let key = self
+            .in_flight
+            .iter()
+            .find(|(_, id)| **id == result.id)
+            .map(|(k, _)| k.clone())
+            .expect("unexpected image loader result");
+        self.in_flight.remove(&key);
+
+        match result.image {
+            Ok(image) => {
+                let shared_image = Rc::new(RefCell::new(image));
+                self.image_cache.put(key, shared_image.clone());
+
+                if let ImageView::Loading(id) = self.image
+                    && id == result.id
+                {
+                    self.image = ImageView::Ready(shared_image.clone());
+                }
+            }
+            Err(error) => {
+                if let ImageView::Loading(id) = self.image
+                    && id == result.id
+                {
+                    self.image = ImageView::Failed(error);
+                }
             }
         }
 
@@ -88,22 +115,54 @@ impl AppState {
     }
 
     fn next_image(&mut self) {
-        self.gallery.next();
-        self.request_current_image();
+        self.gallery.select_next();
+        self.update_images();
     }
 
     fn previous_image(&mut self) {
-        self.gallery.previous();
-        self.request_current_image();
+        self.gallery.select_previous();
+        self.update_images();
     }
 
-    fn request_current_image(&mut self) {
-        match self.gallery().current() {
-            Some(path) => {
-                let job = self.image_loader.request(path);
-                self.image = ImageView::Loading(job);
+    fn update_images(&mut self) {
+        let Some(path) = self.gallery().current().map(Path::to_path_buf) else {
+            self.image = ImageView::Empty;
+            return;
+        };
+
+        let cache_key = match CacheKey::from_path(&path, ImageQuality::Reduced) {
+            Ok(key) => key,
+            Err(error) => {
+                self.image = ImageView::Failed(error);
+                return;
             }
-            None => self.image = ImageView::Empty,
+        };
+
+        match self.image_cache.get(&cache_key) {
+            Some(image) => self.image = ImageView::Ready(image.clone()),
+            None => match self.in_flight.get(&cache_key) {
+                Some(job_id) => self.image = ImageView::Loading(*job_id),
+                None => {
+                    let job_id = self.image_loader.request(&path);
+                    self.in_flight.insert(cache_key, job_id);
+                    self.image = ImageView::Loading(job_id);
+                }
+            },
+        };
+
+        for n in -2..5 {
+            self.prefetch_neighbor(n);
+        }
+    }
+
+    fn prefetch_neighbor(&mut self, offset: isize) {
+        if let Some(path) = self.gallery().peek_at_offset(offset)
+            && let Ok(cache_key) = CacheKey::from_path(path, ImageQuality::Reduced)
+            && !self.in_flight.contains_key(&cache_key)
+            && !self.image_cache.contains(&cache_key)
+        {
+            let job = self.image_loader.request(path);
+            self.in_flight.insert(cache_key, job);
         }
     }
 }

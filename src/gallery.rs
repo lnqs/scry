@@ -1,10 +1,10 @@
-use image::ImageFormat;
 use std::{
     error::Error,
     fs,
     fs::read_dir,
     path::{Path, PathBuf},
 };
+use vips::VipsImage;
 
 pub struct Gallery {
     directory: PathBuf,
@@ -46,7 +46,7 @@ impl Gallery {
             .filter_map(|r| r.ok())
             .map(|e| e.path())
             .filter(|p| p.is_file())
-            .filter(|p| ImageFormat::from_path(p).is_ok_and(|f| f.can_read()))
+            .filter(|p| VipsImage::from_file(p).is_ok())
             .collect();
         self.files.sort_unstable();
         Ok(())
@@ -64,9 +64,15 @@ impl Gallery {
         self.files.is_empty()
     }
 
-    pub fn previous(&mut self) {
-        if !self.files.is_empty() {
-            self.index = (self.index + self.files.len() - 1) % self.files.len();
+    pub fn select_previous(&mut self) {
+        if let Some(index) = self.index_at_offset(-1) {
+            self.index = index;
+        }
+    }
+
+    pub fn select_next(&mut self) {
+        if let Some(index) = self.index_at_offset(1) {
+            self.index = index;
         }
     }
 
@@ -74,9 +80,22 @@ impl Gallery {
         self.files.get(self.index).map(PathBuf::as_path)
     }
 
-    pub fn next(&mut self) {
-        if !self.files.is_empty() {
-            self.index = (self.index + 1) % self.files.len();
+    pub fn peek_at_offset(&self, offset: isize) -> Option<&Path> {
+        match self.index_at_offset(offset) {
+            Some(index) => self.files.get(index).map(PathBuf::as_path),
+            None => None,
         }
+    }
+
+    fn index_at_offset(&self, offset: isize) -> Option<usize> {
+        let len = isize::try_from(self.files.len()).ok()?;
+        if len == 0 {
+            return None;
+        }
+
+        let index = self.index;
+        let offset = offset.rem_euclid(len) as usize;
+
+        Some((index + offset) % self.files.len())
     }
 }
