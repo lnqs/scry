@@ -1,10 +1,15 @@
 use std::{
-    error::Error,
     fs,
     fs::read_dir,
     path::{Path, PathBuf},
 };
 use vips::VipsImage;
+
+#[derive(Debug, thiserror::Error)]
+pub enum GalleryError {
+    #[error("failed to read directory: {0}")]
+    Io(#[from] std::io::Error),
+}
 
 pub struct Gallery {
     directory: PathBuf,
@@ -13,7 +18,7 @@ pub struct Gallery {
 }
 
 impl Gallery {
-    pub fn new(path: &Path) -> Result<Self, Box<dyn Error>> {
+    pub fn new(path: &Path) -> Result<Self, GalleryError> {
         let directory = if path.is_dir() {
             path
         } else {
@@ -41,7 +46,7 @@ impl Gallery {
         Ok(instance)
     }
 
-    pub fn refresh(&mut self) -> Result<(), Box<dyn Error>> {
+    pub fn refresh(&mut self) -> Result<(), GalleryError> {
         self.files = read_dir(&self.directory)?
             .filter_map(|r| r.ok())
             .map(|e| e.path())

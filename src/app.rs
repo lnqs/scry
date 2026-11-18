@@ -1,12 +1,11 @@
-use crate::gallery::Gallery;
-use crate::image::ImageQuality;
+use crate::gallery::{Gallery, GalleryError};
+use crate::image::{ImageError, ImageQuality};
 use crate::image_cache::{CacheKey, ImageCache, SharedImage};
 use crate::image_loader::{ImageLoadResult, ImageLoader, JobId};
 use crossterm::event::KeyCode;
 use crossterm::event::{Event, KeyEvent};
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::error::Error;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -20,7 +19,7 @@ pub enum ImageView {
     Empty,
     Loading(JobId),
     Ready(SharedImage),
-    Failed(Box<dyn Error>),
+    Failed(ImageError),
 }
 
 pub struct AppState {
@@ -32,7 +31,7 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(image_loader: ImageLoader, path: &Path) -> Result<Self, Box<dyn Error>> {
+    pub fn new(image_loader: ImageLoader, path: &Path) -> Result<Self, GalleryError> {
         let mut instance = Self {
             image_loader,
             gallery: Gallery::new(path)?,
@@ -56,10 +55,10 @@ impl AppState {
         &mut self.image
     }
 
-    pub fn handle_event(&mut self, event: Event) -> Result<AppAction, Box<dyn Error>> {
+    pub fn handle_event(&mut self, event: Event) -> AppAction {
         match event {
             Event::Key(key_event) => self.handle_key_event(key_event),
-            _ => Ok(AppAction::Continue),
+            _ => AppAction::Continue,
         }
     }
 
@@ -95,22 +94,22 @@ impl AppState {
         AppAction::Continue
     }
 
-    fn handle_key_event(&mut self, event: KeyEvent) -> Result<AppAction, Box<dyn Error>> {
+    fn handle_key_event(&mut self, event: KeyEvent) -> AppAction {
         if !event.is_press() {
-            return Ok(AppAction::Continue);
+            return AppAction::Continue;
         }
 
         match event.code {
-            KeyCode::Esc | KeyCode::Char('q') => Ok(AppAction::Quit),
+            KeyCode::Esc | KeyCode::Char('q') => AppAction::Quit,
             KeyCode::Left | KeyCode::Char('h') => {
                 self.previous_image();
-                Ok(AppAction::Continue)
+                AppAction::Continue
             }
             KeyCode::Right | KeyCode::Char('l') => {
                 self.next_image();
-                Ok(AppAction::Continue)
+                AppAction::Continue
             }
-            _ => Ok(AppAction::Continue),
+            _ => AppAction::Continue,
         }
     }
 

@@ -1,7 +1,6 @@
-use crate::image::{Image, ImageQuality};
+use crate::image::{Image, ImageError, ImageQuality};
 use lru::LruCache;
 use std::cell::RefCell;
-use std::error::Error;
 use std::num::NonZero;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -26,7 +25,7 @@ struct CachedImage {
 }
 
 impl CacheKey {
-    pub fn from_path(path: &Path, quality: ImageQuality) -> Result<Self, Box<dyn Error>> {
+    pub fn from_path(path: &Path, quality: ImageQuality) -> Result<Self, ImageError> {
         let metadata = path.metadata()?;
 
         Ok(Self {

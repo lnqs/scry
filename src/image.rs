@@ -1,10 +1,21 @@
 use image::{DynamicImage, ImageBuffer, Rgb, RgbImage, Rgba, RgbaImage};
 use ratatui_image::{picker::Picker, protocol::StatefulProtocol};
-use std::error::Error;
 use std::path::Path;
 use vips::{VipsBandFormat, VipsImage, VipsInterpretation, VipsSize};
 
 const REDUCED_QUALITY_DIMENSIONS: (u32, u32) = (2560, 2560);
+
+#[derive(Debug, thiserror::Error)]
+pub enum ImageError {
+    #[error("failed to decode image: {0}")]
+    Decode(#[from] vips::Error),
+    #[error("unsupported band count: {0}")]
+    UnsupportedBands(u32),
+    #[error("invalid image buffer")]
+    InvalidBuffer,
+    #[error("failed to read file metadata: {0}")]
+    Metadata(#[from] std::io::Error),
+}
 
 #[derive(Debug, PartialEq, Eq, Hash, Clone)]
 pub enum ImageQuality {
@@ -20,11 +31,7 @@ pub struct Image {
 }
 
 impl Image {
-    pub fn new(
-        picker: &Picker,
-        source: &Path,
-        quality: ImageQuality,
-    ) -> Result<Self, Box<dyn Error + Send + Sync>> {
+    pub fn new(picker: &Picker, source: &Path, quality: ImageQuality) -> Result<Self, ImageError> {
         let vips_image = match quality {
             // ImageQuality::Full => VipsImage::from_file(source)?,
             ImageQuality::Reduced => VipsImage::thumbnail_file(
@@ -48,19 +55,19 @@ impl Image {
             3 => {
                 let image: RgbImage =
                     ImageBuffer::<Rgb<u8>, Vec<u8>>::from_raw(width, height, pixel_data)
-                        .ok_or_else(|| std::io::Error::other("Invalid RGB image buffer"))?;
+                        .ok_or(ImageError::InvalidBuffer)?;
 
                 DynamicImage::ImageRgb8(image)
             }
             4 => {
                 let image: RgbaImage =
                     ImageBuffer::<Rgba<u8>, Vec<u8>>::from_raw(width, height, pixel_data)
-                        .ok_or_else(|| std::io::Error::other("Invalid RGBA image buffer"))?;
+                        .ok_or(ImageError::InvalidBuffer)?;
 
                 DynamicImage::ImageRgba8(image)
             }
             bands => {
-                return Err(format!("Unsupported number of image bands: {bands}").into());
+                return Err(ImageError::UnsupportedBands(bands));
             }
         };
 

@@ -1,6 +1,5 @@
-use crate::image::{Image, ImageQuality};
+use crate::image::{Image, ImageError, ImageQuality};
 use ratatui_image::picker::Picker;
-use std::error::Error;
 use std::path::Path;
 use std::sync::Arc;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
@@ -10,7 +9,7 @@ pub type JobId = Uuid;
 
 pub struct ImageLoadResult {
     pub id: JobId,
-    pub image: Result<Image, Box<dyn Error + Send + Sync>>,
+    pub image: Result<Image, ImageError>,
 }
 
 pub struct ImageLoader {
