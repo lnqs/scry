@@ -1,4 +1,4 @@
-use crate::app::AppState;
+use crate::app::{AppState, ImageView};
 use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -61,21 +61,33 @@ pub fn render(app: &mut AppState, frame: &mut Frame<'_>) {
 }
 
 fn render_image(app: &mut AppState, frame: &mut Frame<'_>, area: Rect) {
-    let Some(image) = app.image_mut() else {
-        return;
+    match app.image_mut() {
+        ImageView::Empty => render_centered_message(frame, "No Image", area),
+        ImageView::Loading(_) => render_centered_message(frame, "Loading...", area),
+        ImageView::Ready(image) => {
+            let size = image
+                .protocol_mut()
+                .size_for(Resize::Fit(None), area.as_size());
+            let image_widget = StatefulImage::default().resize(Resize::Fit(None));
+            frame.render_stateful_widget(
+                image_widget,
+                area.centered(
+                    Constraint::Length(size.width),
+                    Constraint::Length(size.height),
+                ),
+                image.protocol_mut(),
+            );
+        }
+        ImageView::Failed(error) => {
+            render_centered_message(frame, format!("Failed to load image: {error}"), area)
+        }
     };
+}
 
-    let size = image
-        .protocol_mut()
-        .size_for(Resize::Fit(None), area.as_size());
-    let image_widget = StatefulImage::default().resize(Resize::Fit(None));
-    frame.render_stateful_widget(
-        image_widget,
-        area.centered(
-            Constraint::Length(size.width),
-            Constraint::Length(size.height),
-        ),
-        image.protocol_mut(),
+fn render_centered_message(frame: &mut Frame<'_>, message: impl AsRef<str>, area: Rect) {
+    frame.render_widget(
+        Paragraph::new(message.as_ref()).alignment(Alignment::Center),
+        area.centered(Constraint::Percentage(100), Constraint::Length(1)),
     );
 }
 
@@ -100,19 +112,17 @@ fn render_status_bar_bar(frame: &mut Frame<'_>, area: Rect) {
 }
 
 fn render_filename(app: &AppState, frame: &mut Frame<'_>, area: Rect) {
-    if let Some(image) = app.image() {
-        let source = match image.source().file_name() {
-            Some(f) => f.to_string_lossy(),
-            None => Cow::Borrowed("[unknown]"),
-        };
-        frame.render_widget(source.as_ref(), area);
+    let source = match app.gallery().current() {
+        Some(p) => p.to_string_lossy(),
+        None => Cow::Borrowed("[unknown]"),
     };
+    frame.render_widget(source.as_ref(), area);
 }
 
 fn render_metadata(app: &AppState, frame: &mut Frame<'_>, area: Rect) {
     let layout = create_metadata_layout(area);
 
-    if let Some(image) = app.image() {
+    if let ImageView::Ready(image) = app.image() {
         let image_size = format!("{}x{} px", image.dimensions().0, image.dimensions().1);
         frame.render_widget(image_size, layout.dimensions);
 

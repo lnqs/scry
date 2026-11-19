@@ -1,8 +1,8 @@
 use crate::gallery::Gallery;
 use crate::image::Image;
+use crate::image_loader::{ImageLoadJob, ImageLoadResult, ImageLoader};
 use crossterm::event::KeyCode;
 use crossterm::event::{Event, KeyEvent};
-use ratatui_image::picker::Picker;
 use std::error::Error;
 use std::path::Path;
 
@@ -12,20 +12,27 @@ pub enum AppAction {
     Quit,
 }
 
+pub enum ImageView {
+    Empty,
+    Loading(ImageLoadJob),
+    Ready(Box<Image>),
+    Failed(Box<dyn Error>),
+}
+
 pub struct AppState {
-    picker: Picker,
+    image_loader: ImageLoader,
     gallery: Gallery,
-    image: Option<Image>,
+    image: ImageView,
 }
 
 impl AppState {
-    pub fn new(path: &Path) -> Result<Self, Box<dyn Error>> {
+    pub fn new(image_loader: ImageLoader, path: &Path) -> Result<Self, Box<dyn Error>> {
         let mut instance = Self {
-            picker: Picker::from_query_stdio()?,
+            image_loader,
             gallery: Gallery::new(path)?,
-            image: None,
+            image: ImageView::Empty,
         };
-        instance.update_image();
+        instance.request_current_image();
         Ok(instance)
     }
 
@@ -33,12 +40,12 @@ impl AppState {
         &self.gallery
     }
 
-    pub fn image(&self) -> Option<&Image> {
-        self.image.as_ref()
+    pub fn image(&self) -> &ImageView {
+        &self.image
     }
 
-    pub fn image_mut(&mut self) -> Option<&mut Image> {
-        self.image.as_mut()
+    pub fn image_mut(&mut self) -> &mut ImageView {
+        &mut self.image
     }
 
     pub fn handle_event(&mut self, event: Event) -> Result<AppAction, Box<dyn Error>> {
@@ -46,6 +53,19 @@ impl AppState {
             Event::Key(key_event) => self.handle_key_event(key_event),
             _ => Ok(AppAction::Continue),
         }
+    }
+
+    pub fn handle_image_load_result(&mut self, result: ImageLoadResult) -> AppAction {
+        if let ImageView::Loading(ref job) = self.image
+            && job.id == result.id
+        {
+            match result.image {
+                Ok(image) => self.image = ImageView::Ready(Box::new(image)),
+                Err(error) => self.image = ImageView::Failed(error),
+            }
+        }
+
+        AppAction::Continue
     }
 
     fn handle_key_event(&mut self, event: KeyEvent) -> Result<AppAction, Box<dyn Error>> {
@@ -69,18 +89,21 @@ impl AppState {
 
     fn next_image(&mut self) {
         self.gallery.next();
-        self.update_image();
+        self.request_current_image();
     }
 
     fn previous_image(&mut self) {
         self.gallery.previous();
-        self.update_image();
+        self.request_current_image();
     }
 
-    fn update_image(&mut self) {
-        self.image = self
-            .gallery
-            .current()
-            .and_then(|p| Image::new(&self.picker, p).ok());
+    fn request_current_image(&mut self) {
+        match self.gallery().current() {
+            Some(path) => {
+                let job = self.image_loader.request(path);
+                self.image = ImageView::Loading(job);
+            }
+            None => self.image = ImageView::Empty,
+        }
     }
 }
