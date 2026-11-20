@@ -19,6 +19,14 @@ pub struct Gallery {
 
 impl Gallery {
     pub fn new(path: &Path) -> Result<Self, GalleryError> {
+        if !path.exists() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("{}", path.display()),
+            )
+            .into());
+        }
+
         let directory = if path.is_dir() {
             path
         } else {

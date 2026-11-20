@@ -1,10 +1,13 @@
 use clap::Parser;
 use std::path::PathBuf;
 
+/// Terminal image viewer
 #[derive(Parser)]
 #[command(version, about)]
 pub struct Args {
-    pub image: PathBuf,
+    /// Directory or image file to open
+    #[arg(default_value = ".")]
+    pub path: PathBuf,
 }
 
 pub fn parse() -> Args {

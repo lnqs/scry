@@ -47,7 +47,7 @@ fn run() -> Result<(), AppError> {
 
         runtime.block_on(async {
             let (image_loader, mut image_loader_results) = ImageLoader::new(picker);
-            let mut app = AppState::new(image_loader, &args.image)?;
+            let mut app = AppState::new(image_loader, &args.path)?;
 
             loop {
                 terminal.draw(|frame| ui::render(&mut app, frame))?;
