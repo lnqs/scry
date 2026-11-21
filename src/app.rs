@@ -1,5 +1,5 @@
 use crate::gallery::{Gallery, GalleryError};
-use crate::image::{ImageError, ImageQuality};
+use crate::image::ImageError;
 use crate::image_cache::{CacheKey, ImageCache, SharedImage};
 use crate::image_loader::{ImageLoadResult, ImageLoader, JobId};
 use crossterm::event::KeyCode;
@@ -28,19 +28,27 @@ pub struct AppState {
     image_cache: ImageCache,
     in_flight: HashMap<CacheKey, JobId>,
     image: ImageView,
+    image_area_cell_size: (u16, u16),
 }
 
 impl AppState {
     pub fn new(image_loader: ImageLoader, path: &Path) -> Result<Self, GalleryError> {
-        let mut instance = Self {
+        Ok(Self {
             image_loader,
             gallery: Gallery::new(path)?,
             image_cache: ImageCache::new(),
             in_flight: HashMap::new(),
             image: ImageView::Empty,
-        };
-        instance.update_images();
-        Ok(instance)
+            image_area_cell_size: (0, 0),
+        })
+    }
+
+    pub fn update_image_area_cell_size(&mut self, width: u16, height: u16) {
+        if self.image_area_cell_size.0 != width || self.image_area_cell_size.1 != height {
+            self.image_area_cell_size = (width, height);
+            self.image_cache.clear();
+            self.update_images();
+        }
     }
 
     pub fn gallery(&self) -> &Gallery {
@@ -49,10 +57,6 @@ impl AppState {
 
     pub fn image(&self) -> &ImageView {
         &self.image
-    }
-
-    pub fn image_mut(&mut self) -> &mut ImageView {
-        &mut self.image
     }
 
     pub fn handle_event(&mut self, event: Event) -> AppAction {
@@ -129,7 +133,7 @@ impl AppState {
             return;
         };
 
-        let cache_key = match CacheKey::from_path(&path, ImageQuality::Reduced) {
+        let cache_key = match CacheKey::from_path(&path) {
             Ok(key) => key,
             Err(error) => {
                 self.image = ImageView::Failed(error);
@@ -142,25 +146,33 @@ impl AppState {
             None => match self.in_flight.get(&cache_key) {
                 Some(job_id) => self.image = ImageView::Loading(*job_id),
                 None => {
-                    let job_id = self.image_loader.request(&path);
+                    let job_id = self.image_loader.request(
+                        &path,
+                        self.image_area_cell_size.0,
+                        self.image_area_cell_size.1,
+                    );
                     self.in_flight.insert(cache_key, job_id);
                     self.image = ImageView::Loading(job_id);
                 }
             },
         };
 
-        for n in -2..5 {
+        for n in -2..3 {
             self.prefetch_neighbor(n);
         }
     }
 
     fn prefetch_neighbor(&mut self, offset: isize) {
         if let Some(path) = self.gallery().peek_at_offset(offset)
-            && let Ok(cache_key) = CacheKey::from_path(path, ImageQuality::Reduced)
+            && let Ok(cache_key) = CacheKey::from_path(path)
             && !self.in_flight.contains_key(&cache_key)
             && !self.image_cache.contains(&cache_key)
         {
-            let job = self.image_loader.request(path);
+            let job = self.image_loader.request(
+                path,
+                self.image_area_cell_size.0,
+                self.image_area_cell_size.1,
+            );
             self.in_flight.insert(cache_key, job);
         }
     }

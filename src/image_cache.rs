@@ -1,4 +1,4 @@
-use crate::image::{Image, ImageError, ImageQuality};
+use crate::image::{Image, ImageError};
 use lru::LruCache;
 use std::cell::RefCell;
 use std::num::NonZero;
@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::SystemTime;
 
-const CACHE_SIZE_MAX_ITEMS: usize = 32;
-const CACHE_SIZE_MAX_MEMORY: usize = 512 * 1024 * 1024;
+const CACHE_SIZE_MAX_ITEMS: usize = 16;
+const CACHE_SIZE_MAX_MEMORY: usize = 256 * 1024 * 1024;
 
 pub type SharedImage = Rc<RefCell<Image>>;
 
@@ -16,7 +16,6 @@ pub struct CacheKey {
     path: PathBuf,
     mtime: SystemTime,
     size: u64,
-    quality: ImageQuality,
 }
 
 struct CachedImage {
@@ -25,14 +24,13 @@ struct CachedImage {
 }
 
 impl CacheKey {
-    pub fn from_path(path: &Path, quality: ImageQuality) -> Result<Self, ImageError> {
+    pub fn from_path(path: &Path) -> Result<Self, ImageError> {
         let metadata = path.metadata()?;
 
         Ok(Self {
             path: path.to_path_buf(),
             mtime: metadata.modified()?,
             size: metadata.len(),
-            quality,
         })
     }
 }
@@ -84,5 +82,9 @@ impl ImageCache {
 
     pub fn contains(&self, key: &CacheKey) -> bool {
         self.cache.contains(key)
+    }
+
+    pub fn clear(&mut self) {
+        self.cache.clear();
     }
 }

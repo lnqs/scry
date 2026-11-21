@@ -3,7 +3,7 @@ use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::widgets::{Block, Paragraph};
-use ratatui_image::{Resize, StatefulImage};
+use ratatui_image::Image;
 use std::borrow::Cow;
 
 struct AppLayout {
@@ -22,7 +22,7 @@ struct MetadataLayout {
     file_size: Rect,
 }
 
-fn create_root_layout(area: Rect) -> AppLayout {
+fn calculate_root_layout(area: Rect) -> AppLayout {
     let layout = Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).split(area);
     AppLayout {
         image: layout[0],
@@ -30,7 +30,7 @@ fn create_root_layout(area: Rect) -> AppLayout {
     }
 }
 
-fn create_status_bar_layout(area: Rect) -> StatusBarLayout {
+fn calculate_status_bar_layout(area: Rect) -> StatusBarLayout {
     let layout = Layout::horizontal([
         Constraint::Min(1),
         Constraint::Length(28),
@@ -45,7 +45,7 @@ fn create_status_bar_layout(area: Rect) -> StatusBarLayout {
     }
 }
 
-fn create_metadata_layout(area: Rect) -> MetadataLayout {
+fn calculate_metadata_layout(area: Rect) -> MetadataLayout {
     let layout = Layout::horizontal([Constraint::Fill(1), Constraint::Fill(1)]).split(area);
 
     MetadataLayout {
@@ -55,27 +55,29 @@ fn create_metadata_layout(area: Rect) -> MetadataLayout {
 }
 
 pub fn render(app: &mut AppState, frame: &mut Frame<'_>) {
-    let layout = create_root_layout(frame.area());
+    let layout = calculate_root_layout(frame.area());
+
+    app.update_image_area_cell_size(layout.image.width, layout.image.height);
+
     render_image(app, frame, layout.image);
     render_status_bar(app, frame, layout.status_bar);
 }
 
-fn render_image(app: &mut AppState, frame: &mut Frame<'_>, area: Rect) {
-    match app.image_mut() {
+fn render_image(app: &AppState, frame: &mut Frame<'_>, area: Rect) {
+    match app.image() {
         ImageView::Empty => render_centered_message(frame, "No Image", area),
         ImageView::Loading(_) => render_centered_message(frame, "Loading...", area),
         ImageView::Ready(image) => {
-            let mut borrowed_image = image.borrow_mut();
-            let protocol = borrowed_image.protocol_mut();
-            let size = protocol.size_for(Resize::Fit(None), area.as_size());
-            let image_widget = StatefulImage::default().resize(Resize::Fit(None));
-            frame.render_stateful_widget(
+            let borrowed_image = image.borrow();
+            let protocol = borrowed_image.protocol();
+            let size = protocol.size();
+            let image_widget = Image::new(protocol);
+            frame.render_widget(
                 image_widget,
                 area.centered(
                     Constraint::Length(size.width),
                     Constraint::Length(size.height),
                 ),
-                protocol,
             );
         }
         ImageView::Failed(error) => {
@@ -93,7 +95,7 @@ fn render_centered_message(frame: &mut Frame<'_>, message: impl AsRef<str>, area
 
 fn render_status_bar(app: &AppState, frame: &mut Frame<'_>, area: Rect) {
     render_status_bar_bar(frame, area);
-    let layout = create_status_bar_layout(area);
+    let layout = calculate_status_bar_layout(area);
     render_filename(app, frame, layout.filename);
     render_metadata(app, frame, layout.metadata);
     render_position(app, frame, layout.position);
@@ -120,7 +122,7 @@ fn render_filename(app: &AppState, frame: &mut Frame<'_>, area: Rect) {
 }
 
 fn render_metadata(app: &AppState, frame: &mut Frame<'_>, area: Rect) {
-    let layout = create_metadata_layout(area);
+    let layout = calculate_metadata_layout(area);
 
     if let ImageView::Ready(image) = app.image() {
         let borrowed_image = image.borrow();

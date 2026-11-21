@@ -1,9 +1,8 @@
 use image::{DynamicImage, ImageBuffer, Rgb, RgbImage, Rgba, RgbaImage};
-use ratatui_image::{picker::Picker, protocol::StatefulProtocol};
+use ratatui::layout::Size;
+use ratatui_image::{Resize, picker::Picker, protocol::Protocol};
 use std::path::Path;
 use vips::{VipsBandFormat, VipsImage, VipsInterpretation, VipsSize};
-
-const REDUCED_QUALITY_DIMENSIONS: (u32, u32) = (2560, 2560);
 
 #[derive(Debug, thiserror::Error)]
 pub enum ImageError {
@@ -15,32 +14,32 @@ pub enum ImageError {
     InvalidBuffer,
     #[error("failed to read file metadata: {0}")]
     Metadata(#[from] std::io::Error),
-}
-
-#[derive(Debug, PartialEq, Eq, Hash, Clone)]
-pub enum ImageQuality {
-    Reduced,
-    // Full, // TODO: To be used once we add zooming
+    #[error("failed to setup rendering format: {0}")]
+    Protocol(#[from] ratatui_image::errors::Errors),
 }
 
 pub struct Image {
     dimensions: (u32, u32),
     memory_usage: usize,
     file_size: u64,
-    protocol: StatefulProtocol,
+    protocol: Protocol,
 }
 
 impl Image {
-    pub fn new(picker: &Picker, source: &Path, quality: ImageQuality) -> Result<Self, ImageError> {
-        let vips_image = match quality {
-            // ImageQuality::Full => VipsImage::from_file(source)?,
-            ImageQuality::Reduced => VipsImage::thumbnail_file(
-                source,
-                REDUCED_QUALITY_DIMENSIONS.0,
-                REDUCED_QUALITY_DIMENSIONS.1,
-                VipsSize::VIPS_SIZE_DOWN,
-            )?,
-        }
+    pub fn new(
+        picker: &Picker,
+        source: &Path,
+        cell_width: u16,
+        cell_height: u16,
+    ) -> Result<Self, ImageError> {
+        let font_size = picker.font_size();
+
+        let vips_image = VipsImage::thumbnail_file(
+            source,
+            cell_width as u32 * font_size.width as u32,
+            cell_height as u32 * font_size.height as u32,
+            VipsSize::VIPS_SIZE_DOWN,
+        )?
         .colourspace(VipsInterpretation::VIPS_INTERPRETATION_sRGB)?
         .cast(VipsBandFormat::VIPS_FORMAT_UCHAR)?;
 
@@ -76,7 +75,8 @@ impl Image {
             (image.width(), image.height())
         };
 
-        let protocol = picker.new_resize_protocol(image);
+        let protocol =
+            picker.new_protocol(image, Size::new(cell_width, cell_height), Resize::Fit(None))?;
         Ok(Self {
             dimensions,
             memory_usage,
@@ -97,7 +97,7 @@ impl Image {
         self.file_size
     }
 
-    pub fn protocol_mut(&mut self) -> &mut StatefulProtocol {
-        &mut self.protocol
+    pub fn protocol(&self) -> &Protocol {
+        &self.protocol
     }
 }
