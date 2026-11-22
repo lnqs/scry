@@ -5,6 +5,7 @@ mod image;
 mod image_cache;
 mod image_loader;
 mod ui;
+mod vips_formats;
 
 use app::{AppAction, AppState};
 use futures_util::StreamExt;

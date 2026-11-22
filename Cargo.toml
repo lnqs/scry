@@ -16,9 +16,10 @@ thiserror = "2.0.21"
 tokio = { version = "1.54.1", default-features = false, features = ["macros", "rt-multi-thread", "sync"] }
 uuid = { version = "1.29.3", features = ["v4"] }
 vips = "0.2.0"
+vips-sys = "0.3.0"
 
 [lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
 
 [lints.clippy]
 all = "warn"

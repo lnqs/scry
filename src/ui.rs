@@ -137,7 +137,7 @@ fn render_metadata(app: &AppState, frame: &mut Frame<'_>, area: Rect) {
 
 fn render_position(app: &AppState, frame: &mut Frame<'_>, area: Rect) {
     let text = if app.gallery().is_empty() {
-        Cow::Borrowed("[no images]")
+        Cow::Borrowed("[none]")
     } else {
         Cow::Owned(format!(
             "{}/{}",

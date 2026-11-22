@@ -1,9 +1,9 @@
+use crate::vips_formats;
 use std::{
     fs,
     fs::read_dir,
     path::{Path, PathBuf},
 };
-use vips::VipsImage;
 
 #[derive(Debug, thiserror::Error)]
 pub enum GalleryError {
@@ -59,7 +59,7 @@ impl Gallery {
             .filter_map(|r| r.ok())
             .map(|e| e.path())
             .filter(|p| p.is_file())
-            .filter(|p| VipsImage::from_file(p).is_ok())
+            .filter(|p| vips_formats::supports(p))
             .collect();
         self.files.sort_unstable();
         Ok(())
