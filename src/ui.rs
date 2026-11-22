@@ -80,9 +80,7 @@ fn render_image(app: &AppState, frame: &mut Frame<'_>, area: Rect) {
                 ),
             );
         }
-        ImageView::Failed(error) => {
-            render_centered_message(frame, format!("Failed to load image: {error}"), area)
-        }
+        ImageView::Failed(error) => render_centered_message(frame, error.user_message(), area),
     };
 }
 

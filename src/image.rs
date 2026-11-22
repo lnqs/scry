@@ -18,6 +18,17 @@ pub enum ImageError {
     Protocol(#[from] ratatui_image::errors::Errors),
 }
 
+impl ImageError {
+    pub fn user_message(&self) -> &'static str {
+        match self {
+            Self::Decode(_) => "Couldn't open file as image",
+            Self::UnsupportedBands(_) | Self::InvalidBuffer => "Unsupported or corrupted image",
+            Self::Metadata(_) => "Couldn't read file",
+            Self::Protocol(_) => "Couldn't display image in this terminal",
+        }
+    }
+}
+
 pub struct Image {
     dimensions: (u32, u32),
     memory_usage: usize,
