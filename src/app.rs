@@ -1,3 +1,4 @@
+use crate::fs_watcher::FilesystemEvent;
 use crate::gallery::{Gallery, GalleryError};
 use crate::image::ImageError;
 use crate::image_cache::{CacheKey, ImageCache, SharedImage};
@@ -52,6 +53,10 @@ impl AppState {
         }
     }
 
+    pub fn directory(&self) -> &Path {
+        self.gallery.directory()
+    }
+
     pub fn gallery(&self) -> &Gallery {
         &self.gallery
     }
@@ -60,7 +65,7 @@ impl AppState {
         &self.image
     }
 
-    pub fn handle_event(&mut self, event: Event) -> AppAction {
+    pub fn handle_terminal_event(&mut self, event: Event) -> AppAction {
         match event {
             Event::Key(key_event) => self.handle_key_event(key_event),
             Event::Resize(..) => AppAction::Redraw,
@@ -100,6 +105,19 @@ impl AppState {
         };
 
         AppAction::None
+    }
+
+    pub fn handle_filesystem_event(&mut self, event: FilesystemEvent) -> AppAction {
+        match event {
+            FilesystemEvent::Changed(paths) => {
+                self.gallery.update(paths);
+            }
+            FilesystemEvent::Rescan => {
+                let _ = self.gallery.rescan();
+            }
+        }
+        self.update_images();
+        AppAction::Redraw
     }
 
     fn handle_key_event(&mut self, event: KeyEvent) -> AppAction {

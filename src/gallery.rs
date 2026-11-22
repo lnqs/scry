@@ -41,7 +41,7 @@ impl Gallery {
             index: 0,
         };
 
-        instance.refresh()?;
+        instance.rescan()?;
 
         if path.is_file() {
             instance.index = instance
@@ -54,15 +54,71 @@ impl Gallery {
         Ok(instance)
     }
 
-    pub fn refresh(&mut self) -> Result<(), GalleryError> {
-        self.files = read_dir(&self.directory)?
-            .filter_map(|r| r.ok())
-            .map(|e| e.path())
-            .filter(|p| p.is_file())
-            .filter(|p| vips_formats::supports(p))
-            .collect();
+    pub fn rescan(&mut self) -> Result<(), GalleryError> {
+        let current = self.current().map(Path::to_path_buf);
+
+        let files = match read_dir(&self.directory) {
+            Ok(entries) => entries
+                .filter_map(|r| r.ok())
+                .map(|e| e.path())
+                .filter(|p| p.is_file())
+                .filter(|p| vips_formats::supports(p))
+                .collect(),
+            Err(error) => {
+                self.files.clear();
+                self.index = 0;
+                return Err(error.into());
+            }
+        };
+
+        self.files = files;
         self.files.sort_unstable();
+        self.restore_index(current);
+
         Ok(())
+    }
+
+    pub fn update(&mut self, paths: Vec<PathBuf>) {
+        let current = self.current().map(Path::to_path_buf);
+        for path in paths {
+            let Some(path) = self.normalize_path(path) else {
+                continue;
+            };
+            let is_gallery_image = path.is_file() && vips_formats::supports(&path);
+            match self.files.binary_search(&path) {
+                Ok(i) if !is_gallery_image => {
+                    self.files.remove(i);
+                }
+                Err(i) if is_gallery_image => {
+                    self.files.insert(i, path);
+                }
+                _ => {}
+            }
+        }
+        self.restore_index(current);
+    }
+
+    fn normalize_path(&self, path: PathBuf) -> Option<PathBuf> {
+        if path.as_path() == self.directory {
+            return None;
+        }
+        let file_name = path.file_name()?;
+        Some(self.directory.join(file_name))
+    }
+
+    fn restore_index(&mut self, current: Option<PathBuf>) {
+        self.index = match current {
+            Some(path) => self
+                .files
+                .iter()
+                .position(|f| f == &path)
+                .unwrap_or_else(|| self.index.min(self.files.len().saturating_sub(1))),
+            None => 0,
+        };
+    }
+
+    pub fn directory(&self) -> &Path {
+        &self.directory
     }
 
     pub fn index(&self) -> usize {

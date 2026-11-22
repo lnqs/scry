@@ -1,5 +1,6 @@
 mod app;
 mod cli;
+mod fs_watcher;
 mod gallery;
 mod image;
 mod image_cache;
@@ -8,6 +9,7 @@ mod ui;
 mod vips_formats;
 
 use app::{AppAction, AppState};
+use fs_watcher::FilesystemWatcher;
 use futures_util::StreamExt;
 use image_loader::ImageLoader;
 use ratatui_image::picker::Picker;
@@ -24,6 +26,9 @@ pub enum AppError {
 
     #[error(transparent)]
     Gallery(#[from] crate::gallery::GalleryError),
+
+    #[error(transparent)]
+    FilesystemWatcher(#[from] crate::fs_watcher::FilesystemWatcherError),
 
     // Runtime::new, terminal.draw, and EventStream all use this.
     #[error(transparent)]
@@ -49,17 +54,22 @@ fn run() -> Result<(), AppError> {
         runtime.block_on(async {
             let (image_loader, mut image_loader_results) = ImageLoader::new(picker);
             let mut app = AppState::new(image_loader, &args.path)?;
+            let (_fs_watcher, mut fs_watcher_events) = FilesystemWatcher::new(app.directory())?;
 
             terminal.draw(|frame| ui::render(&mut app, frame))?;
 
             loop {
                 let action = select! {
                     Some(event) = event_stream.next() => {
-                        app.handle_event(event?)
+                        app.handle_terminal_event(event?)
                     }
 
                     Some(result) = image_loader_results.recv() => {
                         app.handle_image_load_result(result)
+                    }
+
+                    Some(event) = fs_watcher_events.recv() => {
+                        app.handle_filesystem_event(event)
                     }
                 };
 
