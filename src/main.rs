@@ -50,9 +50,9 @@ fn run() -> Result<(), AppError> {
             let (image_loader, mut image_loader_results) = ImageLoader::new(picker);
             let mut app = AppState::new(image_loader, &args.path)?;
 
-            loop {
-                terminal.draw(|frame| ui::render(&mut app, frame))?;
+            terminal.draw(|frame| ui::render(&mut app, frame))?;
 
+            loop {
                 let action = select! {
                     Some(event) = event_stream.next() => {
                         app.handle_event(event?)
@@ -64,7 +64,10 @@ fn run() -> Result<(), AppError> {
                 };
 
                 match action {
-                    AppAction::Continue => (),
+                    AppAction::None => (),
+                    AppAction::Redraw => {
+                        terminal.draw(|frame| ui::render(&mut app, frame))?;
+                    }
                     AppAction::Quit => break Ok(()),
                 }
             }

@@ -11,7 +11,8 @@ use std::rc::Rc;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum AppAction {
-    Continue,
+    None,
+    Redraw,
     Quit,
 }
 
@@ -62,7 +63,8 @@ impl AppState {
     pub fn handle_event(&mut self, event: Event) -> AppAction {
         match event {
             Event::Key(key_event) => self.handle_key_event(key_event),
-            _ => AppAction::Continue,
+            Event::Resize(..) => AppAction::Redraw,
+            _ => AppAction::None,
         }
     }
 
@@ -84,6 +86,7 @@ impl AppState {
                     && id == result.id
                 {
                     self.image = ImageView::Ready(shared_image.clone());
+                    return AppAction::Redraw;
                 }
             }
             Err(error) => {
@@ -91,29 +94,30 @@ impl AppState {
                     && id == result.id
                 {
                     self.image = ImageView::Failed(error);
+                    return AppAction::Redraw;
                 }
             }
-        }
+        };
 
-        AppAction::Continue
+        AppAction::None
     }
 
     fn handle_key_event(&mut self, event: KeyEvent) -> AppAction {
         if !event.is_press() {
-            return AppAction::Continue;
+            return AppAction::None;
         }
 
         match event.code {
             KeyCode::Esc | KeyCode::Char('q') => AppAction::Quit,
             KeyCode::Left | KeyCode::Char('h') => {
                 self.previous_image();
-                AppAction::Continue
+                AppAction::Redraw
             }
             KeyCode::Right | KeyCode::Char('l') => {
                 self.next_image();
-                AppAction::Continue
+                AppAction::Redraw
             }
-            _ => AppAction::Continue,
+            _ => AppAction::None,
         }
     }
 
