@@ -2,15 +2,18 @@ mod app;
 mod cli;
 mod fs_watcher;
 mod gallery;
+mod geometry;
 mod image;
 mod image_cache;
 mod image_loader;
 mod ui;
+mod view;
 mod vips_formats;
 
 use app::{AppAction, AppState};
 use fs_watcher::FilesystemWatcher;
 use futures_util::StreamExt;
+use geometry::Size;
 use image_loader::ImageLoader;
 use ratatui_image::picker::Picker;
 use tokio::select;
@@ -52,8 +55,13 @@ fn run() -> Result<(), AppError> {
         let mut event_stream = crossterm::event::EventStream::new();
 
         runtime.block_on(async {
+            let font_size = picker.font_size();
             let (image_loader, mut image_loader_results) = ImageLoader::new(picker);
-            let mut app = AppState::new(image_loader, &args.path)?;
+            let mut app = AppState::new(
+                image_loader,
+                &args.path,
+                Size::new(font_size.width.into(), font_size.height.into()),
+            )?;
             let (_fs_watcher, mut fs_watcher_events) = FilesystemWatcher::new(app.directory())?;
 
             terminal.draw(|frame| ui::render(&mut app, frame))?;

@@ -163,7 +163,7 @@ impl Gallery {
         }
 
         let index = self.index;
-        let offset = offset.rem_euclid(len) as usize;
+        let offset = usize::try_from(offset.rem_euclid(len)).ok()?;
 
         Some((index + offset) % self.files.len())
     }

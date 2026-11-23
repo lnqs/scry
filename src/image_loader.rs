@@ -1,4 +1,4 @@
-use crate::image::{Image, ImageError};
+use crate::image::{DecodeMode, Image, ImageError};
 use ratatui_image::picker::Picker;
 use std::path::Path;
 use std::sync::Arc;
@@ -30,16 +30,17 @@ impl ImageLoader {
         )
     }
 
-    pub fn request(&self, path: &Path, cell_width: u16, cell_height: u16) -> JobId {
+    pub fn request(&self, path: &Path, decode_mode: &DecodeMode) -> JobId {
         let id = Uuid::new_v4();
         let picker = self.picker.clone();
         let path_buf = path.to_owned();
         let channel = self.result_tx.clone();
+        let owned_decode_mode = decode_mode.clone();
 
         tokio::task::spawn_blocking(move || {
             let result = ImageLoadResult {
                 id,
-                image: Image::new(&picker, &path_buf, cell_width, cell_height),
+                image: Image::new(&picker, &path_buf, &owned_decode_mode),
             };
             let _ = channel.send(result);
         });

@@ -1,10 +1,12 @@
 use crate::fs_watcher::FilesystemEvent;
 use crate::gallery::{Gallery, GalleryError};
-use crate::image::ImageError;
+use crate::geometry::Size;
+use crate::image::{DecodeMode, ImageError};
 use crate::image_cache::{CacheKey, ImageCache, SharedImage};
 use crate::image_loader::{ImageLoadResult, ImageLoader, JobId};
-use crossterm::event::KeyCode;
+use crate::view::{DecodeModeContext, PanDirection, ViewState, ViewUpdateContext};
 use crossterm::event::{Event, KeyEvent};
+use crossterm::event::{KeyCode, KeyModifiers};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
@@ -30,25 +32,32 @@ pub struct AppState {
     image_cache: ImageCache,
     in_flight: HashMap<CacheKey, JobId>,
     image: ImageView,
-    image_area_cell_size: (u16, u16),
+    view_state: ViewState,
+    image_area_cells: Size,
+    font_size: Size,
 }
 
 impl AppState {
-    pub fn new(image_loader: ImageLoader, path: &Path) -> Result<Self, GalleryError> {
+    pub fn new(
+        image_loader: ImageLoader,
+        path: &Path,
+        font_size: Size,
+    ) -> Result<Self, GalleryError> {
         Ok(Self {
             image_loader,
             gallery: Gallery::new(path)?,
             image_cache: ImageCache::new(),
             in_flight: HashMap::new(),
             image: ImageView::Empty,
-            image_area_cell_size: (0, 0),
+            view_state: ViewState::new(),
+            image_area_cells: Size::default(),
+            font_size,
         })
     }
 
-    pub fn update_image_area_cell_size(&mut self, width: u16, height: u16) {
-        if self.image_area_cell_size.0 != width || self.image_area_cell_size.1 != height {
-            self.image_area_cell_size = (width, height);
-            self.image_cache.clear();
+    pub fn update_image_area_cells(&mut self, cells: Size) {
+        if self.image_area_cells != cells {
+            self.image_area_cells = cells;
             self.update_images();
         }
     }
@@ -63,6 +72,10 @@ impl AppState {
 
     pub fn image(&self) -> &ImageView {
         &self.image
+    }
+
+    pub fn view_state(&self) -> &ViewState {
+        &self.view_state
     }
 
     pub fn handle_terminal_event(&mut self, event: Event) -> AppAction {
@@ -91,6 +104,7 @@ impl AppState {
                     && id == result.id
                 {
                     self.image = ImageView::Ready(shared_image.clone());
+                    self.prefetch_view_variants();
                     return AppAction::Redraw;
                 }
             }
@@ -125,15 +139,57 @@ impl AppState {
             return AppAction::None;
         }
 
-        match event.code {
-            KeyCode::Esc | KeyCode::Char('q') => AppAction::Quit,
-            KeyCode::Left | KeyCode::Char('h') => {
+        match (event.code, event.modifiers) {
+            (KeyCode::Esc | KeyCode::Char('q'), KeyModifiers::NONE) => AppAction::Quit,
+            (KeyCode::Left | KeyCode::Char('h'), KeyModifiers::NONE) => {
+                self.view_state.on_navigate();
                 self.previous_image();
                 AppAction::Redraw
             }
-            KeyCode::Right | KeyCode::Char('l') => {
+            (KeyCode::Right | KeyCode::Char('l'), KeyModifiers::NONE) => {
+                self.view_state.on_navigate();
                 self.next_image();
                 AppAction::Redraw
+            }
+            (KeyCode::Char('m'), KeyModifiers::NONE) => {
+                self.view_state.cycle_zoom_mode();
+                self.update_images();
+                AppAction::Redraw
+            }
+            (KeyCode::Char('k'), KeyModifiers::NONE) => {
+                self.view_state.toggle_preserve_zoom();
+                AppAction::Redraw
+            }
+            (KeyCode::Char('-') | KeyCode::Char('+'), KeyModifiers::NONE) => {
+                if let ImageView::Ready(ref image) = self.image {
+                    let ctx = self.build_view_update_context(image);
+                    match event.code {
+                        KeyCode::Char('-') => self.view_state.zoom_out(&ctx),
+                        KeyCode::Char('+') => self.view_state.zoom_in(&ctx),
+                        _ => (),
+                    };
+                    self.update_images();
+                    return AppAction::Redraw;
+                }
+
+                AppAction::None
+            }
+            (KeyCode::Left | KeyCode::Right | KeyCode::Up | KeyCode::Down, KeyModifiers::SHIFT) => {
+                if let ImageView::Ready(ref image) = self.image {
+                    let ctx = self.build_view_update_context(image);
+                    let direction = match event.code {
+                        KeyCode::Left => PanDirection::Left,
+                        KeyCode::Right => PanDirection::Right,
+                        KeyCode::Up => PanDirection::Up,
+                        KeyCode::Down => PanDirection::Down,
+                        _ => PanDirection::None,
+                    };
+                    self.view_state.pan(direction, &ctx);
+                    self.update_images();
+                    return AppAction::Redraw;
+                }
+
+                AppAction::None
             }
             _ => AppAction::None,
         }
@@ -155,7 +211,9 @@ impl AppState {
             return;
         };
 
-        let cache_key = match CacheKey::from_path(&path) {
+        let ctx = self.build_decode_mode_context();
+        let decode_mode = self.view_state.get_decode_mode(&ctx);
+        let cache_key = match CacheKey::from_path(&path, &decode_mode) {
             Ok(key) => key,
             Err(error) => {
                 self.image = ImageView::Failed(error);
@@ -168,34 +226,105 @@ impl AppState {
             None => match self.in_flight.get(&cache_key) {
                 Some(job_id) => self.image = ImageView::Loading(*job_id),
                 None => {
-                    let job_id = self.image_loader.request(
-                        &path,
-                        self.image_area_cell_size.0,
-                        self.image_area_cell_size.1,
-                    );
+                    let ctx = self.build_decode_mode_context();
+                    let decode_mode = self.view_state.get_decode_mode(&ctx);
+                    let job_id = self.image_loader.request(&path, &decode_mode);
                     self.in_flight.insert(cache_key, job_id);
                     self.image = ImageView::Loading(job_id);
                 }
             },
         };
 
-        for n in -2..3 {
-            self.prefetch_neighbor(n);
+        self.prefetch_file_neighbors();
+        self.prefetch_view_variants();
+    }
+
+    fn prefetch_file_neighbors(&mut self) {
+        for offset in -2..=2 {
+            if offset == 0 {
+                continue;
+            }
+
+            if let Some(path) = self.gallery.peek_at_offset(offset).map(Path::to_path_buf) {
+                let ctx = self.build_decode_mode_context();
+                let decode_mode = self.view_state.get_decode_mode(&ctx);
+                self.prefetch(&path, &decode_mode);
+            }
         }
     }
 
-    fn prefetch_neighbor(&mut self, offset: isize) {
-        if let Some(path) = self.gallery().peek_at_offset(offset)
-            && let Ok(cache_key) = CacheKey::from_path(path)
+    fn prefetch_view_variants(&mut self) {
+        let ImageView::Ready(image) = &self.image else {
+            return;
+        };
+
+        let Some(path) = self.gallery().current().map(Path::to_path_buf) else {
+            return;
+        };
+
+        let ctx = self.build_view_update_context(image);
+        let decode_ctx = self.build_decode_mode_context();
+
+        let variants = [
+            {
+                let mut v = self.view_state.clone();
+                v.zoom_in(&ctx);
+                v
+            },
+            {
+                let mut v = self.view_state.clone();
+                v.zoom_out(&ctx);
+                v
+            },
+            {
+                let mut v = self.view_state.clone();
+                v.pan(PanDirection::Left, &ctx);
+                v
+            },
+            {
+                let mut v = self.view_state.clone();
+                v.pan(PanDirection::Right, &ctx);
+                v
+            },
+            {
+                let mut v = self.view_state.clone();
+                v.pan(PanDirection::Up, &ctx);
+                v
+            },
+            {
+                let mut v = self.view_state.clone();
+                v.pan(PanDirection::Down, &ctx);
+                v
+            },
+        ];
+        for v in variants {
+            let mode = v.get_decode_mode(&decode_ctx);
+            self.prefetch(&path, &mode);
+        }
+    }
+
+    fn prefetch(&mut self, path: &Path, decode_mode: &DecodeMode) {
+        if let Ok(cache_key) = CacheKey::from_path(path, decode_mode)
             && !self.in_flight.contains_key(&cache_key)
             && !self.image_cache.contains(&cache_key)
         {
-            let job = self.image_loader.request(
-                path,
-                self.image_area_cell_size.0,
-                self.image_area_cell_size.1,
-            );
+            let job = self.image_loader.request(path, decode_mode);
             self.in_flight.insert(cache_key, job);
+        }
+    }
+
+    fn build_view_update_context(&self, image: &SharedImage) -> ViewUpdateContext {
+        ViewUpdateContext {
+            image_px: image.borrow().dimensions(),
+            area_cells: self.image_area_cells,
+            font_size: self.font_size,
+        }
+    }
+
+    fn build_decode_mode_context(&self) -> DecodeModeContext {
+        DecodeModeContext {
+            area_cells: self.image_area_cells,
+            font_size: self.font_size,
         }
     }
 }

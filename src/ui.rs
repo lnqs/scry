@@ -1,4 +1,5 @@
 use crate::app::{AppState, ImageView};
+use crate::view::ZoomMode;
 use ratatui::Frame;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -14,6 +15,7 @@ struct AppLayout {
 struct StatusBarLayout {
     filename: Rect,
     metadata: Rect,
+    view_info: Rect,
     position: Rect,
 }
 
@@ -34,6 +36,7 @@ fn calculate_status_bar_layout(area: Rect) -> StatusBarLayout {
     let layout = Layout::horizontal([
         Constraint::Min(1),
         Constraint::Length(28),
+        Constraint::Length(28),
         Constraint::Length(8),
     ])
     .split(area);
@@ -41,7 +44,8 @@ fn calculate_status_bar_layout(area: Rect) -> StatusBarLayout {
     StatusBarLayout {
         filename: layout[0],
         metadata: layout[1],
-        position: layout[2],
+        view_info: layout[2],
+        position: layout[3],
     }
 }
 
@@ -57,7 +61,7 @@ fn calculate_metadata_layout(area: Rect) -> MetadataLayout {
 pub fn render(app: &mut AppState, frame: &mut Frame<'_>) {
     let layout = calculate_root_layout(frame.area());
 
-    app.update_image_area_cell_size(layout.image.width, layout.image.height);
+    app.update_image_area_cells(layout.image.as_size().into());
 
     render_image(app, frame, layout.image);
     render_status_bar(app, frame, layout.status_bar);
@@ -96,6 +100,7 @@ fn render_status_bar(app: &AppState, frame: &mut Frame<'_>, area: Rect) {
     let layout = calculate_status_bar_layout(area);
     render_filename(app, frame, layout.filename);
     render_metadata(app, frame, layout.metadata);
+    render_view_info(app, frame, layout.view_info);
     render_position(app, frame, layout.position);
 }
 
@@ -125,12 +130,28 @@ fn render_metadata(app: &AppState, frame: &mut Frame<'_>, area: Rect) {
     if let ImageView::Ready(image) = app.image() {
         let borrowed_image = image.borrow();
         let dimensions = borrowed_image.dimensions();
-        let image_size = format!("{}x{} px", dimensions.0, dimensions.1);
+        let image_size = format!("{dimensions} px");
         frame.render_widget(image_size, layout.dimensions);
 
         let file_size = humansize::format_size(borrowed_image.file_size(), humansize::BINARY);
         frame.render_widget(file_size, layout.file_size);
     };
+}
+
+fn render_view_info(app: &AppState, frame: &mut Frame<'_>, area: Rect) {
+    let zoom = match app.view_state().zoom() {
+        ZoomMode::Fit => Cow::Borrowed("fit"),
+        ZoomMode::Original => Cow::Borrowed("original"),
+        ZoomMode::Manual(zoom) => {
+            let mut zoom = format!("{}%", zoom);
+            if app.view_state().preserve_manual_zoom() {
+                zoom = format!("{} [keep]", zoom);
+            }
+            Cow::Owned(zoom)
+        }
+    };
+
+    frame.render_widget(zoom.as_ref(), area);
 }
 
 fn render_position(app: &AppState, frame: &mut Frame<'_>, area: Rect) {
