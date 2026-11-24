@@ -263,7 +263,9 @@ impl AppState {
         };
 
         let decode_ctx = self.build_decode_mode_context();
-        let decode_mode = self.view_state.get_decode_mode(&decode_ctx);
+        let mut view_state = self.view_state.clone();
+        view_state.on_navigate();
+        let decode_mode = view_state.get_decode_mode(&decode_ctx);
         for step in range {
             if let Some(path) = self.gallery.peek_at_offset(step).map(Path::to_path_buf) {
                 self.prefetch(&path, &decode_mode);
