@@ -3,12 +3,12 @@ use crate::gallery::{Gallery, GalleryError};
 use crate::geometry::Size;
 use crate::image::{DecodeMode, ImageError};
 use crate::image_cache::{CacheKey, ImageCache, SharedImage};
-use crate::image_loader::{ImageLoadResult, ImageLoader, JobId};
+use crate::image_loader::{ImageLoadResult, ImageLoader, JobId, Priority};
 use crate::view::{DecodeModeContext, PanDirection, ViewState, ViewUpdateContext};
 use crossterm::event::{Event, KeyEvent};
 use crossterm::event::{KeyCode, KeyModifiers};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::rc::Rc;
 
@@ -222,6 +222,12 @@ impl AppState {
     }
 
     fn update_images(&mut self) {
+        let canceled_jobs = self.image_loader.clear_queue();
+        if !canceled_jobs.is_empty() {
+            let canceled_jobs: HashSet<_> = canceled_jobs.into_iter().collect();
+            self.in_flight.retain(|_, id| !canceled_jobs.contains(id));
+        }
+
         let Some(path) = self.gallery().current().map(Path::to_path_buf) else {
             self.image = ImageView::Empty;
             return;
@@ -244,7 +250,9 @@ impl AppState {
                 None => {
                     let ctx = self.build_decode_mode_context();
                     let decode_mode = self.view_state.get_decode_mode(&ctx);
-                    let job_id = self.image_loader.request(&path, &decode_mode);
+                    let job_id =
+                        self.image_loader
+                            .request(Priority::Foreground, &path, &decode_mode);
                     self.in_flight.insert(cache_key, job_id);
                     self.image = ImageView::Loading(job_id);
                 }
@@ -318,7 +326,9 @@ impl AppState {
             && !self.in_flight.contains_key(&cache_key)
             && !self.image_cache.contains(&cache_key)
         {
-            let job = self.image_loader.request(path, decode_mode);
+            let job = self
+                .image_loader
+                .request(Priority::Prefetch, path, decode_mode);
             self.in_flight.insert(cache_key, job);
         }
     }

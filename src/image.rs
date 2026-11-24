@@ -1,5 +1,5 @@
 use crate::geometry::{Position, Size};
-use image::{DynamicImage, ImageBuffer, Rgb, RgbImage, Rgba, RgbaImage};
+use image::{DynamicImage, ImageBuffer, Rgb, Rgba};
 use ratatui::layout::Size as RatatuiSize;
 use ratatui_image::{Resize, picker::Picker, protocol::Protocol};
 use std::path::Path;
@@ -59,71 +59,16 @@ impl Image {
         source: &Path,
         decode_mode: &DecodeMode,
     ) -> Result<Self, ImageError> {
-        let native_vips_image = VipsImage::from_file(source)?;
-        let native_dimensions = Size::new(native_vips_image.width(), native_vips_image.height());
+        let native_image = VipsImage::from_file(source)?;
+        let dimensions = Size::new(native_image.width(), native_image.height());
 
-        let vips_image = match decode_mode {
-            DecodeMode::Contain { max_px } => {
-                VipsImage::thumbnail_file(source, max_px.w, max_px.h, VipsSize::VIPS_SIZE_DOWN)?
-            }
-            DecodeMode::Region {
-                scale,
-                offset,
-                max_px,
-            } => {
-                let image = if *scale < 100 {
-                    let scaled = native_dimensions.scaled(*scale);
-                    VipsImage::thumbnail_file(source, scaled.w, scaled.h, VipsSize::VIPS_SIZE_DOWN)?
-                } else {
-                    native_vips_image.resize(*scale as f64 / 100.0, None, None)?
-                };
+        let decoded = Self::decode(native_image, source, decode_mode)?;
+        let (image, memory_usage) = Self::convert_pixels(decoded)?;
 
-                image.crop(
-                    i32::try_from(offset.x)?,
-                    i32::try_from(offset.y)?,
-                    i32::try_from(image.width().min(max_px.w))?,
-                    i32::try_from(image.height().min(max_px.h))?,
-                )?
-            }
-        }
-        .colourspace(VipsInterpretation::VIPS_INTERPRETATION_sRGB)?
-        .cast(VipsBandFormat::VIPS_FORMAT_UCHAR)?;
+        let protocol = Self::create_protocol(picker, image)?;
 
-        let width = vips_image.width();
-        let height = vips_image.height();
-        let bands = vips_image.bands();
-        let pixel_data = vips_image.write_to_memory()?;
-
-        let memory_usage = pixel_data.len();
-
-        let image = match bands {
-            3 => {
-                let image: RgbImage =
-                    ImageBuffer::<Rgb<u8>, Vec<u8>>::from_raw(width, height, pixel_data)
-                        .ok_or(ImageError::InvalidBuffer)?;
-
-                DynamicImage::ImageRgb8(image)
-            }
-            4 => {
-                let image: RgbaImage =
-                    ImageBuffer::<Rgba<u8>, Vec<u8>>::from_raw(width, height, pixel_data)
-                        .ok_or(ImageError::InvalidBuffer)?;
-
-                DynamicImage::ImageRgba8(image)
-            }
-            bands => {
-                return Err(ImageError::UnsupportedBands(bands));
-            }
-        };
-
-        let font_size = picker.font_size();
-        let cells = RatatuiSize::new(
-            u16::try_from(vips_image.width() / u32::from(font_size.width))?,
-            u16::try_from(vips_image.height() / u32::from(font_size.height))?,
-        );
-        let protocol = picker.new_protocol(image, cells, Resize::Fit(None))?;
         Ok(Self {
-            dimensions: native_dimensions,
+            dimensions,
             memory_usage,
             file_size: source.metadata()?.len(),
             protocol,
@@ -144,5 +89,76 @@ impl Image {
 
     pub fn protocol(&self) -> &Protocol {
         &self.protocol
+    }
+
+    fn decode(
+        // File-loaded VipsImages own their underlying memory and have no borrowed lifetime dependencies
+        native_image: VipsImage<'static>,
+        source: &Path,
+        decode_mode: &DecodeMode,
+    ) -> Result<VipsImage<'static>, ImageError> {
+        let image = match decode_mode {
+            DecodeMode::Contain { max_px } => {
+                VipsImage::thumbnail_file(source, max_px.w, max_px.h, VipsSize::VIPS_SIZE_DOWN)?
+            }
+            DecodeMode::Region {
+                scale,
+                offset,
+                max_px,
+            } => {
+                let image = native_image.resize(*scale as f64 / 100.0, None, None)?;
+
+                let width = image.width().min(max_px.w);
+                let height = image.height().min(max_px.h);
+
+                image.crop(
+                    i32::try_from(offset.x)?,
+                    i32::try_from(offset.y)?,
+                    i32::try_from(width)?,
+                    i32::try_from(height)?,
+                )?
+            }
+        };
+        Ok(image
+            .colourspace(VipsInterpretation::VIPS_INTERPRETATION_sRGB)?
+            .cast(VipsBandFormat::VIPS_FORMAT_UCHAR)?)
+    }
+
+    fn convert_pixels(image: VipsImage<'static>) -> Result<(DynamicImage, usize), ImageError> {
+        let width = image.width();
+        let height = image.height();
+        let bands = image.bands();
+
+        let pixel_data = image.write_to_memory()?;
+        let memory_usage = pixel_data.len();
+
+        let image = match bands {
+            3 => {
+                let image = ImageBuffer::<Rgb<u8>, Vec<u8>>::from_raw(width, height, pixel_data)
+                    .ok_or(ImageError::InvalidBuffer)?;
+
+                DynamicImage::ImageRgb8(image)
+            }
+            4 => {
+                let image = ImageBuffer::<Rgba<u8>, Vec<u8>>::from_raw(width, height, pixel_data)
+                    .ok_or(ImageError::InvalidBuffer)?;
+
+                DynamicImage::ImageRgba8(image)
+            }
+            bands => return Err(ImageError::UnsupportedBands(bands)),
+        };
+
+        Ok((image, memory_usage))
+    }
+
+    fn create_protocol(picker: &Picker, image: DynamicImage) -> Result<Protocol, ImageError> {
+        let font_size = picker.font_size();
+
+        let cells = RatatuiSize::new(
+            u16::try_from(image.width() / u32::from(font_size.width))?,
+            u16::try_from(image.height() / u32::from(font_size.height))?,
+        );
+
+        Ok(picker.new_protocol(image, cells, Resize::Fit(None))?)
     }
 }

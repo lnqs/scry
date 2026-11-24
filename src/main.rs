@@ -19,6 +19,10 @@ use ratatui_image::picker::Picker;
 use tokio::select;
 use vips::VipsInstance;
 
+// We run 3 decode jobs in parallel anyway, additionally increasing this doesn't bring much
+// performance gain while increasing memory pressure
+const VIPS_CONCURRENCY: i32 = 1;
+
 #[derive(Debug, thiserror::Error)]
 pub enum AppError {
     #[error("failed to query terminal graphics capabilities: {0}")]
@@ -49,6 +53,7 @@ fn run() -> Result<(), AppError> {
     let args = cli::parse();
     let picker = Picker::from_query_stdio()?;
     let _vips = VipsInstance::new("scry", true)?;
+    vips::set_concurrency(VIPS_CONCURRENCY);
 
     ratatui::run(|terminal| {
         let runtime = tokio::runtime::Runtime::new()?;
