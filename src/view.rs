@@ -4,6 +4,7 @@ use crate::image::DecodeMode;
 const ZOOM_STEP: i32 = 10;
 const PAN_STEP: u32 = 16;
 
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum PanDirection {
     Left,
     Right,

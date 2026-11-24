@@ -12,7 +12,10 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
 
-#[derive(Debug, PartialEq, Eq)]
+const PREFETCH_DEPTH_PRIMARY: isize = 5;
+const PREFETCH_DEPTH_SECONDARY: isize = 2;
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum AppAction {
     None,
     Redraw,
@@ -26,6 +29,15 @@ pub enum ImageView {
     Failed(ImageError),
 }
 
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+enum Motion {
+    ZoomIn,
+    ZoomOut,
+    Pan(PanDirection),
+    PrevImage,
+    NextImage,
+}
+
 pub struct AppState {
     image_loader: ImageLoader,
     gallery: Gallery,
@@ -35,6 +47,7 @@ pub struct AppState {
     view_state: ViewState,
     image_area_cells: Size,
     font_size: Size,
+    last_motion: Option<Motion>,
 }
 
 impl AppState {
@@ -52,6 +65,7 @@ impl AppState {
             view_state: ViewState::new(),
             image_area_cells: Size::default(),
             font_size,
+            last_motion: None,
         })
     }
 
@@ -143,16 +157,21 @@ impl AppState {
             (KeyCode::Esc | KeyCode::Char('q'), KeyModifiers::NONE) => AppAction::Quit,
             (KeyCode::Left | KeyCode::Char('h'), KeyModifiers::NONE) => {
                 self.view_state.on_navigate();
-                self.previous_image();
+                self.gallery.select_previous();
+                self.last_motion = Some(Motion::PrevImage);
+                self.update_images();
                 AppAction::Redraw
             }
             (KeyCode::Right | KeyCode::Char('l'), KeyModifiers::NONE) => {
                 self.view_state.on_navigate();
-                self.next_image();
+                self.gallery.select_next();
+                self.last_motion = Some(Motion::NextImage);
+                self.update_images();
                 AppAction::Redraw
             }
             (KeyCode::Char('m'), KeyModifiers::NONE) => {
                 self.view_state.cycle_zoom_mode();
+                self.last_motion = None;
                 self.update_images();
                 AppAction::Redraw
             }
@@ -164,8 +183,14 @@ impl AppState {
                 if let ImageView::Ready(ref image) = self.image {
                     let ctx = self.build_view_update_context(image);
                     match event.code {
-                        KeyCode::Char('-') => self.view_state.zoom_out(&ctx),
-                        KeyCode::Char('+') => self.view_state.zoom_in(&ctx),
+                        KeyCode::Char('-') => {
+                            self.view_state.zoom_out(&ctx);
+                            self.last_motion = Some(Motion::ZoomOut);
+                        }
+                        KeyCode::Char('+') => {
+                            self.view_state.zoom_in(&ctx);
+                            self.last_motion = Some(Motion::ZoomIn);
+                        }
                         _ => (),
                     };
                     self.update_images();
@@ -184,6 +209,7 @@ impl AppState {
                         KeyCode::Down => PanDirection::Down,
                         _ => PanDirection::None,
                     };
+                    self.last_motion = Some(Motion::Pan(direction));
                     self.view_state.pan(direction, &ctx);
                     self.update_images();
                     return AppAction::Redraw;
@@ -193,16 +219,6 @@ impl AppState {
             }
             _ => AppAction::None,
         }
-    }
-
-    fn next_image(&mut self) {
-        self.gallery.select_next();
-        self.update_images();
-    }
-
-    fn previous_image(&mut self) {
-        self.gallery.select_previous();
-        self.update_images();
     }
 
     fn update_images(&mut self) {
@@ -240,14 +256,16 @@ impl AppState {
     }
 
     fn prefetch_file_neighbors(&mut self) {
-        for offset in -2..=2 {
-            if offset == 0 {
-                continue;
-            }
+        let range = match self.last_motion {
+            Some(Motion::NextImage) => -PREFETCH_DEPTH_SECONDARY..=PREFETCH_DEPTH_PRIMARY,
+            Some(Motion::PrevImage) => -PREFETCH_DEPTH_PRIMARY..=PREFETCH_DEPTH_SECONDARY,
+            _ => -PREFETCH_DEPTH_SECONDARY..=PREFETCH_DEPTH_SECONDARY,
+        };
 
-            if let Some(path) = self.gallery.peek_at_offset(offset).map(Path::to_path_buf) {
-                let ctx = self.build_decode_mode_context();
-                let decode_mode = self.view_state.get_decode_mode(&ctx);
+        let decode_ctx = self.build_decode_mode_context();
+        let decode_mode = self.view_state.get_decode_mode(&decode_ctx);
+        for step in range {
+            if let Some(path) = self.gallery.peek_at_offset(step).map(Path::to_path_buf) {
                 self.prefetch(&path, &decode_mode);
             }
         }
@@ -262,44 +280,34 @@ impl AppState {
             return;
         };
 
-        let ctx = self.build_view_update_context(image);
+        let update_ctx = self.build_view_update_context(image);
         let decode_ctx = self.build_decode_mode_context();
 
-        let variants = [
-            {
-                let mut v = self.view_state.clone();
-                v.zoom_in(&ctx);
-                v
-            },
-            {
-                let mut v = self.view_state.clone();
-                v.zoom_out(&ctx);
-                v
-            },
-            {
-                let mut v = self.view_state.clone();
-                v.pan(PanDirection::Left, &ctx);
-                v
-            },
-            {
-                let mut v = self.view_state.clone();
-                v.pan(PanDirection::Right, &ctx);
-                v
-            },
-            {
-                let mut v = self.view_state.clone();
-                v.pan(PanDirection::Up, &ctx);
-                v
-            },
-            {
-                let mut v = self.view_state.clone();
-                v.pan(PanDirection::Down, &ctx);
-                v
-            },
+        let motions = [
+            Motion::ZoomIn,
+            Motion::ZoomOut,
+            Motion::Pan(PanDirection::Left),
+            Motion::Pan(PanDirection::Right),
+            Motion::Pan(PanDirection::Up),
+            Motion::Pan(PanDirection::Down),
         ];
-        for v in variants {
-            let mode = v.get_decode_mode(&decode_ctx);
-            self.prefetch(&path, &mode);
+
+        for motion in motions {
+            let range = match self.last_motion {
+                Some(last) if last == motion => 0..PREFETCH_DEPTH_PRIMARY,
+                _ => 0..PREFETCH_DEPTH_SECONDARY,
+            };
+
+            let mut view = self.view_state.clone();
+            for _ in range {
+                match motion {
+                    Motion::ZoomIn => view.zoom_in(&update_ctx),
+                    Motion::ZoomOut => view.zoom_out(&update_ctx),
+                    Motion::Pan(direction) => view.pan(direction, &update_ctx),
+                    _ => {}
+                }
+                self.prefetch(&path, &view.get_decode_mode(&decode_ctx));
+            }
         }
     }
 
