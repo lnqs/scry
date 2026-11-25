@@ -4,9 +4,9 @@ use crate::geometry::Size;
 use crate::image::{DecodeMode, ImageError};
 use crate::image_cache::{CacheKey, ImageCache, SharedImage};
 use crate::image_loader::{ImageLoadResult, ImageLoader, JobId, Priority};
-use crate::view::{DecodeModeContext, PanDirection, ViewState, ViewUpdateContext};
+use crate::keybindings::{NavigationAction, action_for_key};
+use crate::view::{DecodeModeContext, PanDirection, ViewState, ViewUpdateContext, ZoomDirection};
 use crossterm::event::{Event, KeyEvent};
-use crossterm::event::{KeyCode, KeyModifiers};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -31,8 +31,7 @@ pub enum ImageView {
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 enum Motion {
-    ZoomIn,
-    ZoomOut,
+    Zoom(ZoomDirection),
     Pan(PanDirection),
     PrevImage,
     NextImage,
@@ -153,62 +152,46 @@ impl AppState {
             return AppAction::None;
         }
 
-        match (event.code, event.modifiers) {
-            (KeyCode::Esc | KeyCode::Char('q'), KeyModifiers::NONE) => AppAction::Quit,
-            (KeyCode::Left | KeyCode::Char('h'), KeyModifiers::NONE) => {
+        match action_for_key(event.code, event.modifiers) {
+            NavigationAction::Quit => AppAction::Quit,
+            NavigationAction::PrevImage => {
                 self.view_state.on_navigate();
                 self.gallery.select_previous();
                 self.last_motion = Some(Motion::PrevImage);
                 self.update_images();
                 AppAction::Redraw
             }
-            (KeyCode::Right | KeyCode::Char('l'), KeyModifiers::NONE) => {
+            NavigationAction::NextImage => {
                 self.view_state.on_navigate();
                 self.gallery.select_next();
                 self.last_motion = Some(Motion::NextImage);
                 self.update_images();
                 AppAction::Redraw
             }
-            (KeyCode::Char('m'), KeyModifiers::NONE) => {
+            NavigationAction::CycleZoomMode => {
                 self.view_state.cycle_zoom_mode();
                 self.last_motion = None;
                 self.update_images();
                 AppAction::Redraw
             }
-            (KeyCode::Char('k'), KeyModifiers::NONE) => {
+            NavigationAction::TogglePreserveZoom => {
                 self.view_state.toggle_preserve_zoom();
                 AppAction::Redraw
             }
-            (KeyCode::Char('-') | KeyCode::Char('+'), KeyModifiers::NONE) => {
+            NavigationAction::Zoom(direction) => {
                 if let ImageView::Ready(ref image) = self.image {
                     let ctx = self.build_view_update_context(image);
-                    match event.code {
-                        KeyCode::Char('-') => {
-                            self.view_state.zoom_out(&ctx);
-                            self.last_motion = Some(Motion::ZoomOut);
-                        }
-                        KeyCode::Char('+') => {
-                            self.view_state.zoom_in(&ctx);
-                            self.last_motion = Some(Motion::ZoomIn);
-                        }
-                        _ => (),
-                    };
+                    self.view_state.update_zoom(direction, &ctx);
+                    self.last_motion = Some(Motion::Zoom(direction));
                     self.update_images();
                     return AppAction::Redraw;
                 }
 
                 AppAction::None
             }
-            (KeyCode::Left | KeyCode::Right | KeyCode::Up | KeyCode::Down, KeyModifiers::SHIFT) => {
+            NavigationAction::Pan(direction) => {
                 if let ImageView::Ready(ref image) = self.image {
                     let ctx = self.build_view_update_context(image);
-                    let direction = match event.code {
-                        KeyCode::Left => PanDirection::Left,
-                        KeyCode::Right => PanDirection::Right,
-                        KeyCode::Up => PanDirection::Up,
-                        KeyCode::Down => PanDirection::Down,
-                        _ => PanDirection::None,
-                    };
                     self.last_motion = Some(Motion::Pan(direction));
                     self.view_state.pan(direction, &ctx);
                     self.update_images();
@@ -217,7 +200,7 @@ impl AppState {
 
                 AppAction::None
             }
-            _ => AppAction::None,
+            NavigationAction::None => AppAction::None,
         }
     }
 
@@ -294,8 +277,8 @@ impl AppState {
         let decode_ctx = self.build_decode_mode_context();
 
         let motions = [
-            Motion::ZoomIn,
-            Motion::ZoomOut,
+            Motion::Zoom(ZoomDirection::In),
+            Motion::Zoom(ZoomDirection::Out),
             Motion::Pan(PanDirection::Left),
             Motion::Pan(PanDirection::Right),
             Motion::Pan(PanDirection::Up),
@@ -311,8 +294,7 @@ impl AppState {
             let mut view = self.view_state.clone();
             for _ in range {
                 match motion {
-                    Motion::ZoomIn => view.zoom_in(&update_ctx),
-                    Motion::ZoomOut => view.zoom_out(&update_ctx),
+                    Motion::Zoom(direction) => view.update_zoom(direction, &update_ctx),
                     Motion::Pan(direction) => view.pan(direction, &update_ctx),
                     _ => {}
                 }

@@ -6,6 +6,7 @@ mod geometry;
 mod image;
 mod image_cache;
 mod image_loader;
+mod keybindings;
 mod ui;
 mod view;
 mod vips_formats;

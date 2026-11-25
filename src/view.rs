@@ -4,13 +4,18 @@ use crate::image::DecodeMode;
 const ZOOM_STEP: i32 = 10;
 const PAN_STEP: u32 = 16;
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ZoomDirection {
+    In,
+    Out,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PanDirection {
     Left,
     Right,
     Up,
     Down,
-    None,
 }
 
 pub struct ViewUpdateContext {
@@ -111,7 +116,6 @@ impl ViewState {
             PanDirection::Right => self.pan.x = self.pan.x.saturating_add(PAN_STEP),
             PanDirection::Up => self.pan.y = self.pan.y.saturating_sub(PAN_STEP),
             PanDirection::Down => self.pan.y = self.pan.y.saturating_add(PAN_STEP),
-            PanDirection::None => {}
         }
 
         self.pan.x = self.pan.x.min(max_x);
@@ -120,11 +124,6 @@ impl ViewState {
 
     pub fn preserve_manual_zoom(&self) -> bool {
         self.preserve_manual_zoom
-    }
-
-    pub fn zoom_by(&mut self, step: i32, ctx: &ViewUpdateContext) {
-        let scale = self.scale(ctx);
-        self.zoom = ZoomMode::Manual((scale.saturating_add_signed(step)).max(10));
     }
 
     pub fn cycle_zoom_mode(&mut self) {
@@ -144,12 +143,14 @@ impl ViewState {
         self.preserve_manual_zoom.toggle();
     }
 
-    pub fn zoom_in(&mut self, ctx: &ViewUpdateContext) {
-        self.zoom_by(ZOOM_STEP, ctx);
-    }
-
-    pub fn zoom_out(&mut self, ctx: &ViewUpdateContext) {
-        self.zoom_by(-ZOOM_STEP, ctx);
+    pub fn update_zoom(&mut self, direction: ZoomDirection, ctx: &ViewUpdateContext) {
+        let sign = match direction {
+            ZoomDirection::In => 1,
+            ZoomDirection::Out => -1,
+        };
+        let step = sign * ZOOM_STEP;
+        let scale = self.scale(ctx);
+        self.zoom = ZoomMode::Manual((scale.saturating_add_signed(step)).max(10));
     }
 
     pub fn on_navigate(&mut self) {
