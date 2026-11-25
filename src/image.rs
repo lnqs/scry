@@ -2,7 +2,9 @@ use crate::geometry::{Position, Size};
 use image::{DynamicImage, ImageBuffer, Rgb, Rgba};
 use ratatui::layout::Size as RatatuiSize;
 use ratatui_image::{Resize, picker::Picker, protocol::Protocol};
-use std::path::Path;
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 use vips::{VipsBandFormat, VipsImage, VipsInterpretation, VipsSize};
 
 #[derive(Debug, thiserror::Error)]
@@ -34,6 +36,27 @@ impl ImageError {
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
+pub struct ImageTag {
+    path: PathBuf,
+    mtime: SystemTime,
+    file_size: u64,
+    decode_mode: DecodeMode,
+}
+
+impl ImageTag {
+    pub fn from_path(path: &Path, decode_mode: &DecodeMode) -> Result<Self, ImageError> {
+        let metadata = path.metadata()?;
+
+        Ok(Self {
+            path: path.to_path_buf(),
+            mtime: metadata.modified()?,
+            file_size: metadata.len(),
+            decode_mode: decode_mode.clone(),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub enum DecodeMode {
     Contain {
         max_px: Size,
@@ -46,11 +69,23 @@ pub enum DecodeMode {
     },
 }
 
+#[derive(Clone)]
 pub struct Image {
     dimensions: Size,
     memory_usage: usize,
     file_size: u64,
     protocol: Protocol,
+}
+
+impl fmt::Debug for Image {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Image")
+            .field("dimensions", &self.dimensions)
+            .field("memory_usage", &self.memory_usage)
+            .field("file_size", &self.file_size)
+            .field("protocol", &"<Protocol>")
+            .finish()
+    }
 }
 
 impl Image {

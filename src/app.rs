@@ -1,14 +1,14 @@
+use crate::events::Event;
 use crate::fs_watcher::FilesystemEvent;
 use crate::gallery::{Gallery, GalleryError};
 use crate::geometry::Size;
-use crate::image::{DecodeMode, ImageError};
-use crate::image_cache::{CacheKey, ImageCache, SharedImage};
-use crate::image_loader::{ImageLoadResult, ImageLoader, JobId, Priority};
-use crate::keybindings::{NavigationAction, action_for_key};
+use crate::image::{DecodeMode, ImageError, ImageTag};
+use crate::image_cache::{ImageCache, SharedImage};
+use crate::image_loader::{ImageLoadResult, ImageLoader, Priority};
+use crate::keybindings::Interaction;
+use crate::ui::UiState;
 use crate::view::{DecodeModeContext, PanDirection, ViewState, ViewUpdateContext, ZoomDirection};
-use crossterm::event::{Event, KeyEvent};
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::rc::Rc;
 
@@ -24,27 +24,25 @@ pub enum AppAction {
 
 pub enum ImageView {
     Empty,
-    Loading(JobId),
+    Loading(ImageTag),
     Ready(SharedImage),
     Failed(ImageError),
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 enum Motion {
+    Navigate(isize),
     Zoom(ZoomDirection),
     Pan(PanDirection),
-    PrevImage,
-    NextImage,
 }
 
 pub struct AppState {
     image_loader: ImageLoader,
     gallery: Gallery,
     image_cache: ImageCache,
-    in_flight: HashMap<CacheKey, JobId>,
     image: ImageView,
     view_state: ViewState,
-    image_area_cells: Size,
+    ui_state: UiState,
     font_size: Size,
     last_motion: Option<Motion>,
 }
@@ -59,20 +57,12 @@ impl AppState {
             image_loader,
             gallery: Gallery::new(path)?,
             image_cache: ImageCache::new(),
-            in_flight: HashMap::new(),
             image: ImageView::Empty,
             view_state: ViewState::new(),
-            image_area_cells: Size::default(),
+            ui_state: UiState::default(),
             font_size,
             last_motion: None,
         })
-    }
-
-    pub fn update_image_area_cells(&mut self, cells: Size) {
-        if self.image_area_cells != cells {
-            self.image_area_cells = cells;
-            self.update_images();
-        }
     }
 
     pub fn directory(&self) -> &Path {
@@ -91,30 +81,84 @@ impl AppState {
         &self.view_state
     }
 
-    pub fn handle_terminal_event(&mut self, event: Event) -> AppAction {
+    pub fn update(&mut self, event: Event) -> AppAction {
         match event {
-            Event::Key(key_event) => self.handle_key_event(key_event),
-            Event::Resize(..) => AppAction::Redraw,
-            _ => AppAction::None,
+            Event::UiState(ui_state) => self.on_ui_state_update(ui_state),
+            Event::Interaction(interaction) => self.on_interaction(interaction),
+            Event::TerminalResize => self.on_terminal_resize(),
+            Event::ImageLoaded(result) => self.on_image_loaded(result),
+            Event::FilesystemChange(event) => self.on_filesystem_change(event),
+            Event::None => AppAction::None,
         }
     }
 
-    pub fn handle_image_load_result(&mut self, result: ImageLoadResult) -> AppAction {
-        let key = self
-            .in_flight
-            .iter()
-            .find(|(_, id)| **id == result.id)
-            .map(|(k, _)| k.clone())
-            .expect("unexpected image loader result");
-        self.in_flight.remove(&key);
+    fn on_ui_state_update(&mut self, ui_state: UiState) -> AppAction {
+        if self.ui_state != ui_state {
+            self.ui_state = ui_state;
+            self.update_images();
+            return AppAction::Redraw;
+        }
+        AppAction::None
+    }
 
+    fn on_interaction(&mut self, interaction: Interaction) -> AppAction {
+        match interaction {
+            Interaction::Quit => AppAction::Quit,
+            Interaction::Navigate(offset) => {
+                self.view_state.on_navigate();
+                self.gallery.navigate(offset);
+                self.last_motion = Some(Motion::Navigate(offset));
+                self.update_images();
+                AppAction::Redraw
+            }
+            Interaction::CycleZoomMode => {
+                self.view_state.cycle_zoom_mode();
+                self.last_motion = None;
+                self.update_images();
+                AppAction::Redraw
+            }
+            Interaction::TogglePreserveZoom => {
+                self.view_state.toggle_preserve_zoom();
+                AppAction::Redraw
+            }
+            Interaction::Zoom(direction) => {
+                if let ImageView::Ready(ref image) = self.image {
+                    let ctx = self.build_view_update_context(image);
+                    self.view_state.update_zoom(direction, &ctx);
+                    self.last_motion = Some(Motion::Zoom(direction));
+                    self.update_images();
+                    return AppAction::Redraw;
+                }
+
+                AppAction::None
+            }
+            Interaction::Pan(direction) => {
+                if let ImageView::Ready(ref image) = self.image {
+                    let ctx = self.build_view_update_context(image);
+                    self.last_motion = Some(Motion::Pan(direction));
+                    self.view_state.pan(direction, &ctx);
+                    self.update_images();
+                    return AppAction::Redraw;
+                }
+
+                AppAction::None
+            }
+        }
+    }
+
+    fn on_terminal_resize(&mut self) -> AppAction {
+        AppAction::Redraw
+    }
+
+    fn on_image_loaded(&mut self, result: ImageLoadResult) -> AppAction {
         match result.image {
             Ok(image) => {
                 let shared_image = Rc::new(RefCell::new(image));
-                self.image_cache.put(key, shared_image.clone());
+                self.image_cache
+                    .put(result.tag.clone(), shared_image.clone());
 
-                if let ImageView::Loading(id) = self.image
-                    && id == result.id
+                if let ImageView::Loading(ref tag) = self.image
+                    && *tag == result.tag
                 {
                     self.image = ImageView::Ready(shared_image.clone());
                     self.prefetch_view_variants();
@@ -122,8 +166,8 @@ impl AppState {
                 }
             }
             Err(error) => {
-                if let ImageView::Loading(id) = self.image
-                    && id == result.id
+                if let ImageView::Loading(ref tag) = self.image
+                    && *tag == result.tag
                 {
                     self.image = ImageView::Failed(error);
                     return AppAction::Redraw;
@@ -134,7 +178,7 @@ impl AppState {
         AppAction::None
     }
 
-    pub fn handle_filesystem_event(&mut self, event: FilesystemEvent) -> AppAction {
+    fn on_filesystem_change(&mut self, event: FilesystemEvent) -> AppAction {
         match event {
             FilesystemEvent::Changed(paths) => {
                 self.gallery.update(paths);
@@ -147,69 +191,8 @@ impl AppState {
         AppAction::Redraw
     }
 
-    fn handle_key_event(&mut self, event: KeyEvent) -> AppAction {
-        if !event.is_press() {
-            return AppAction::None;
-        }
-
-        match action_for_key(event.code, event.modifiers) {
-            NavigationAction::Quit => AppAction::Quit,
-            NavigationAction::PrevImage => {
-                self.view_state.on_navigate();
-                self.gallery.select_previous();
-                self.last_motion = Some(Motion::PrevImage);
-                self.update_images();
-                AppAction::Redraw
-            }
-            NavigationAction::NextImage => {
-                self.view_state.on_navigate();
-                self.gallery.select_next();
-                self.last_motion = Some(Motion::NextImage);
-                self.update_images();
-                AppAction::Redraw
-            }
-            NavigationAction::CycleZoomMode => {
-                self.view_state.cycle_zoom_mode();
-                self.last_motion = None;
-                self.update_images();
-                AppAction::Redraw
-            }
-            NavigationAction::TogglePreserveZoom => {
-                self.view_state.toggle_preserve_zoom();
-                AppAction::Redraw
-            }
-            NavigationAction::Zoom(direction) => {
-                if let ImageView::Ready(ref image) = self.image {
-                    let ctx = self.build_view_update_context(image);
-                    self.view_state.update_zoom(direction, &ctx);
-                    self.last_motion = Some(Motion::Zoom(direction));
-                    self.update_images();
-                    return AppAction::Redraw;
-                }
-
-                AppAction::None
-            }
-            NavigationAction::Pan(direction) => {
-                if let ImageView::Ready(ref image) = self.image {
-                    let ctx = self.build_view_update_context(image);
-                    self.last_motion = Some(Motion::Pan(direction));
-                    self.view_state.pan(direction, &ctx);
-                    self.update_images();
-                    return AppAction::Redraw;
-                }
-
-                AppAction::None
-            }
-            NavigationAction::None => AppAction::None,
-        }
-    }
-
     fn update_images(&mut self) {
-        let canceled_jobs = self.image_loader.clear_queue();
-        if !canceled_jobs.is_empty() {
-            let canceled_jobs: HashSet<_> = canceled_jobs.into_iter().collect();
-            self.in_flight.retain(|_, id| !canceled_jobs.contains(id));
-        }
+        self.image_loader.clear_queue();
 
         let Some(path) = self.gallery().current().map(Path::to_path_buf) else {
             self.image = ImageView::Empty;
@@ -218,28 +201,21 @@ impl AppState {
 
         let ctx = self.build_decode_mode_context();
         let decode_mode = self.view_state.get_decode_mode(&ctx);
-        let cache_key = match CacheKey::from_path(&path, &decode_mode) {
-            Ok(key) => key,
+        let tag = match ImageTag::from_path(&path, &decode_mode) {
+            Ok(tag) => tag,
             Err(error) => {
                 self.image = ImageView::Failed(error);
                 return;
             }
         };
 
-        match self.image_cache.get(&cache_key) {
+        match self.image_cache.get(&tag) {
             Some(image) => self.image = ImageView::Ready(image.clone()),
-            None => match self.in_flight.get(&cache_key) {
-                Some(job_id) => self.image = ImageView::Loading(*job_id),
-                None => {
-                    let ctx = self.build_decode_mode_context();
-                    let decode_mode = self.view_state.get_decode_mode(&ctx);
-                    let job_id =
-                        self.image_loader
-                            .request(Priority::Foreground, &path, &decode_mode);
-                    self.in_flight.insert(cache_key, job_id);
-                    self.image = ImageView::Loading(job_id);
-                }
-            },
+            None => {
+                self.image_loader
+                    .request(&tag, Priority::Foreground, &path, &decode_mode);
+                self.image = ImageView::Loading(tag)
+            }
         };
 
         self.prefetch_file_neighbors();
@@ -248,8 +224,11 @@ impl AppState {
 
     fn prefetch_file_neighbors(&mut self) {
         let range = match self.last_motion {
-            Some(Motion::NextImage) => -PREFETCH_DEPTH_SECONDARY..=PREFETCH_DEPTH_PRIMARY,
-            Some(Motion::PrevImage) => -PREFETCH_DEPTH_PRIMARY..=PREFETCH_DEPTH_SECONDARY,
+            Some(Motion::Navigate(offset)) => match offset.signum() {
+                -1 => -PREFETCH_DEPTH_PRIMARY..=PREFETCH_DEPTH_SECONDARY,
+                0 | 1 => -PREFETCH_DEPTH_SECONDARY..=PREFETCH_DEPTH_PRIMARY,
+                _ => -PREFETCH_DEPTH_SECONDARY..=PREFETCH_DEPTH_SECONDARY,
+            },
             _ => -PREFETCH_DEPTH_SECONDARY..=PREFETCH_DEPTH_SECONDARY,
         };
 
@@ -304,28 +283,25 @@ impl AppState {
     }
 
     fn prefetch(&mut self, path: &Path, decode_mode: &DecodeMode) {
-        if let Ok(cache_key) = CacheKey::from_path(path, decode_mode)
-            && !self.in_flight.contains_key(&cache_key)
-            && !self.image_cache.contains(&cache_key)
+        if let Ok(tag) = ImageTag::from_path(path, decode_mode)
+            && !self.image_cache.contains(&tag)
         {
-            let job = self
-                .image_loader
-                .request(Priority::Prefetch, path, decode_mode);
-            self.in_flight.insert(cache_key, job);
+            self.image_loader
+                .request(&tag, Priority::Prefetch, path, decode_mode);
         }
     }
 
     fn build_view_update_context(&self, image: &SharedImage) -> ViewUpdateContext {
         ViewUpdateContext {
             image_px: image.borrow().dimensions(),
-            area_cells: self.image_area_cells,
+            area_cells: self.ui_state.image_area_cells(),
             font_size: self.font_size,
         }
     }
 
     fn build_decode_mode_context(&self) -> DecodeModeContext {
         DecodeModeContext {
-            area_cells: self.image_area_cells,
+            area_cells: self.ui_state.image_area_cells(),
             font_size: self.font_size,
         }
     }

@@ -1,5 +1,6 @@
 mod app;
 mod cli;
+mod events;
 mod fs_watcher;
 mod gallery;
 mod geometry;
@@ -11,11 +12,13 @@ mod ui;
 mod view;
 mod vips_formats;
 
+use crate::ui::UiState;
 use app::{AppAction, AppState};
 use fs_watcher::FilesystemWatcher;
 use futures_util::StreamExt;
 use geometry::Size;
 use image_loader::ImageLoader;
+use ratatui::DefaultTerminal;
 use ratatui_image::picker::Picker;
 use tokio::select;
 use vips::VipsInstance;
@@ -37,6 +40,9 @@ pub enum AppError {
 
     #[error(transparent)]
     FilesystemWatcher(#[from] crate::fs_watcher::FilesystemWatcherError),
+
+    #[error(transparent)]
+    Ui(#[from] crate::ui::UiError),
 
     // Runtime::new, terminal.draw, and EventStream all use this.
     #[error(transparent)]
@@ -70,31 +76,51 @@ fn run() -> Result<(), AppError> {
             )?;
             let (_fs_watcher, mut fs_watcher_events) = FilesystemWatcher::new(app.directory())?;
 
-            terminal.draw(|frame| ui::render(&mut app, frame))?;
+            let ui_state = UiState::from_terminal_size(terminal.size()?.into())?;
+            let mut action = app.update(ui_state.into());
 
-            loop {
-                let action = select! {
+            while handle_action(terminal, &mut app, action)? {
+                action = select! {
                     Some(event) = event_stream.next() => {
-                        app.handle_terminal_event(event?)
+                        app.update(event?.into())
                     }
 
-                    Some(result) = image_loader_results.recv() => {
-                        app.handle_image_load_result(result)
+                    Some(event) = image_loader_results.recv() => {
+                        app.update(event.into())
                     }
 
                     Some(event) = fs_watcher_events.recv() => {
-                        app.handle_filesystem_event(event)
+                        app.update(event.into())
                     }
                 };
-
-                match action {
-                    AppAction::None => (),
-                    AppAction::Redraw => {
-                        terminal.draw(|frame| ui::render(&mut app, frame))?;
-                    }
-                    AppAction::Quit => break Ok(()),
-                }
             }
+
+            Ok(())
         })
     })
+}
+
+fn handle_action(
+    terminal: &mut DefaultTerminal,
+    app: &mut AppState,
+    action: AppAction,
+) -> Result<bool, AppError> {
+    let mut current_action = action;
+
+    while current_action == AppAction::Redraw {
+        let ui_state = render(terminal, app)?;
+        current_action = app.update(ui_state.into());
+    }
+
+    Ok(current_action != AppAction::Quit)
+}
+
+fn render(terminal: &mut DefaultTerminal, app: &AppState) -> Result<UiState, AppError> {
+    let mut ui_state = UiState::default();
+
+    terminal.draw(|frame| {
+        ui_state = ui::render(app, frame);
+    })?;
+
+    Ok(ui_state)
 }

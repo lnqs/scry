@@ -1,19 +1,16 @@
+use crate::image::ImageTag;
 use crate::image::{DecodeMode, Image, ImageError};
 use ratatui_image::picker::Picker;
-use std::collections::VecDeque;
-use std::mem::take;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
-use uuid::Uuid;
 
 const MAX_JOBS: usize = 3;
 
-pub type JobId = Uuid;
-
 struct QueuedJob {
-    id: JobId,
+    tag: ImageTag,
     path: PathBuf,
     decode_mode: DecodeMode,
 }
@@ -28,29 +25,35 @@ pub enum Priority {
 struct JobQueue {
     foreground: VecDeque<QueuedJob>,
     prefetch: VecDeque<QueuedJob>,
-    running: usize,
+    running: HashSet<ImageTag>,
 }
 
 impl JobQueue {
     fn take_next(&mut self) -> Option<QueuedJob> {
-        if self.running >= MAX_JOBS {
+        if self.running.len() >= MAX_JOBS {
             return None;
         }
-        let job = self
-            .foreground
-            .pop_front()
-            .or_else(|| self.prefetch.pop_front())?;
-        self.running += 1;
-        Some(job)
+
+        loop {
+            let job = self
+                .foreground
+                .pop_front()
+                .or_else(|| self.prefetch.pop_front())?;
+
+            if self.running.insert(job.tag.clone()) {
+                return Some(job);
+            }
+        }
     }
 
-    fn notify_finished(&mut self) {
-        self.running -= 1;
+    fn notify_finished(&mut self, tag: &ImageTag) {
+        self.running.remove(tag);
     }
 }
 
+#[derive(Debug)]
 pub struct ImageLoadResult {
-    pub id: JobId,
+    pub tag: ImageTag,
     pub image: Result<Image, ImageError>,
 }
 
@@ -74,44 +77,47 @@ impl ImageLoader {
         )
     }
 
-    pub fn request(&mut self, priority: Priority, path: &Path, decode_mode: &DecodeMode) -> JobId {
-        let id = Uuid::new_v4();
-
-        let mut queue_guard = self
+    pub fn request(
+        &mut self,
+        tag: &ImageTag,
+        priority: Priority,
+        path: &Path,
+        decode_mode: &DecodeMode,
+    ) {
+        let mut queue = self
             .job_queue
             .lock()
             .expect("loader job queue mutex poisoned");
 
-        let queue = match priority {
-            Priority::Foreground => &mut queue_guard.foreground,
-            Priority::Prefetch => &mut queue_guard.prefetch,
+        if queue.running.contains(tag) {
+            return;
+        }
+        queue.foreground.retain(|job| job.tag != *tag);
+        queue.prefetch.retain(|job| job.tag != *tag);
+
+        let lane = match priority {
+            Priority::Foreground => &mut queue.foreground,
+            Priority::Prefetch => &mut queue.prefetch,
         };
 
-        queue.push_back(QueuedJob {
-            id,
+        lane.push_back(QueuedJob {
+            tag: tag.clone(),
             path: path.to_path_buf(),
             decode_mode: decode_mode.clone(),
         });
 
-        drop(queue_guard);
+        drop(queue);
         ImageLoader::pump(&self.job_queue, &self.picker, &self.result_tx);
-
-        id
     }
 
-    pub fn clear_queue(&mut self) -> Vec<JobId> {
-        let mut queue_guard = self
+    pub fn clear_queue(&mut self) {
+        let mut queue = self
             .job_queue
             .lock()
             .expect("loader job queue mutex poisoned");
 
-        let foreground = take(&mut queue_guard.foreground);
-        let prefetch = take(&mut queue_guard.prefetch);
-        foreground
-            .into_iter()
-            .chain(prefetch)
-            .map(|job| job.id)
-            .collect()
+        queue.foreground.clear();
+        queue.prefetch.clear();
     }
 
     fn pump(
@@ -130,7 +136,7 @@ impl ImageLoader {
 
             tokio::task::spawn_blocking(move || {
                 let result = ImageLoadResult {
-                    id: job.id,
+                    tag: job.tag.clone(),
                     image: Image::new(&picker, &job.path, &job.decode_mode),
                 };
                 let _ = tx.send(result);
@@ -138,7 +144,7 @@ impl ImageLoader {
                 job_queue
                     .lock()
                     .expect("loader job queue mutex poisoned")
-                    .notify_finished();
+                    .notify_finished(&job.tag);
 
                 ImageLoader::pump(&job_queue, &picker, &tx);
             });

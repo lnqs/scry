@@ -133,14 +133,8 @@ impl Gallery {
         self.files.is_empty()
     }
 
-    pub fn select_previous(&mut self) {
-        if let Some(index) = self.index_at_offset(-1) {
-            self.index = index;
-        }
-    }
-
-    pub fn select_next(&mut self) {
-        if let Some(index) = self.index_at_offset(1) {
+    pub fn navigate(&mut self, offset: isize) {
+        if let Some(index) = self.index_at_offset(offset) {
             self.index = index;
         }
     }

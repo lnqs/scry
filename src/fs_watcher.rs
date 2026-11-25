@@ -9,6 +9,7 @@ pub enum FilesystemWatcherError {
     Io(#[from] notify::Error),
 }
 
+#[derive(Debug, Clone)]
 pub enum FilesystemEvent {
     Changed(Vec<PathBuf>),
     Rescan,

@@ -2279,7 +2279,6 @@ dependencies = [
  "ratatui-image",
  "thiserror 2.0.21",
  "tokio",
- "uuid",
  "vips",
  "vips-sys",
 ]

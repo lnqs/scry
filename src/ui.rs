@@ -1,11 +1,37 @@
 use crate::app::{AppState, ImageView};
+use crate::geometry::Size;
 use crate::view::ZoomMode;
 use ratatui::Frame;
-use ratatui::layout::{Alignment, Constraint, Layout, Rect};
+use ratatui::layout::{Alignment, Constraint, Layout, Rect, Size as RatatuiSize};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::widgets::{Block, Paragraph};
 use ratatui_image::Image;
 use std::borrow::Cow;
+
+#[derive(Debug, thiserror::Error)]
+pub enum UiError {
+    #[error(transparent)]
+    IntegerConversion(#[from] std::num::TryFromIntError),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct UiState {
+    image_area_cells: Size,
+}
+
+impl UiState {
+    pub fn from_terminal_size(size: Size) -> Result<Self, UiError> {
+        let layout = calculate_root_layout(RatatuiSize::try_from(size)?.into());
+
+        Ok(Self {
+            image_area_cells: layout.image.as_size().into(),
+        })
+    }
+
+    pub fn image_area_cells(&self) -> Size {
+        self.image_area_cells
+    }
+}
 
 struct AppLayout {
     image: Rect,
@@ -58,13 +84,15 @@ fn calculate_metadata_layout(area: Rect) -> MetadataLayout {
     }
 }
 
-pub fn render(app: &mut AppState, frame: &mut Frame<'_>) {
+pub fn render(app: &AppState, frame: &mut Frame<'_>) -> UiState {
     let layout = calculate_root_layout(frame.area());
-
-    app.update_image_area_cells(layout.image.as_size().into());
 
     render_image(app, frame, layout.image);
     render_status_bar(app, frame, layout.status_bar);
+
+    UiState {
+        image_area_cells: layout.image.as_size().into(),
+    }
 }
 
 fn render_image(app: &AppState, frame: &mut Frame<'_>, area: Rect) {

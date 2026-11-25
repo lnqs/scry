@@ -2,15 +2,13 @@ use crate::view::{PanDirection, ZoomDirection};
 use crossterm::event::{KeyCode, KeyModifiers};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum NavigationAction {
+pub enum Interaction {
     Quit,
-    PrevImage,
-    NextImage,
+    Navigate(isize),
     CycleZoomMode,
     TogglePreserveZoom,
     Zoom(ZoomDirection),
     Pan(PanDirection),
-    None,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -21,7 +19,7 @@ struct Key {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct KeyBinding {
-    action: NavigationAction,
+    action: Interaction,
     keys: &'static [Key],
     help: &'static str,
 }
@@ -44,53 +42,53 @@ macro_rules! keybinding {
 }
 
 const KEYBINDINGS: &[KeyBinding] = &[
-    keybinding!(NavigationAction::Quit, "Quit";
+    keybinding!(Interaction::Quit, "Quit";
         (KeyCode::Esc, KeyModifiers::NONE),
         (KeyCode::Char('q'), KeyModifiers::NONE),
         (KeyCode::Char('c'), KeyModifiers::CONTROL),
     ),
-    keybinding!(NavigationAction::PrevImage, "Previous image";
+    keybinding!(Interaction::Navigate(-1), "Previous image";
         (KeyCode::Left, KeyModifiers::NONE),
         (KeyCode::Backspace, KeyModifiers::NONE),
         (KeyCode::Char('h'), KeyModifiers::NONE),
     ),
-    keybinding!(NavigationAction::NextImage, "Next image";
+    keybinding!(Interaction::Navigate(1), "Next image";
         (KeyCode::Right, KeyModifiers::NONE),
         (KeyCode::Char(' '), KeyModifiers::NONE),
         (KeyCode::Char('l'), KeyModifiers::NONE),
     ),
-    keybinding!(NavigationAction::CycleZoomMode, "Change zoom mode (Fit size <-> original size)";
+    keybinding!(Interaction::CycleZoomMode, "Change zoom mode (Fit size <-> original size)";
         (KeyCode::Char('m'), KeyModifiers::NONE),
     ),
-    keybinding!(NavigationAction::TogglePreserveZoom, "Toggle preserve zoom on navigate";
+    keybinding!(Interaction::TogglePreserveZoom, "Toggle preserve zoom on navigate";
         (KeyCode::Char('z'), KeyModifiers::NONE),
     ),
-    keybinding!(NavigationAction::Zoom(ZoomDirection::In), "Zoom in";
+    keybinding!(Interaction::Zoom(ZoomDirection::In), "Zoom in";
         (KeyCode::Char('+'), KeyModifiers::NONE),
         (KeyCode::Char('='), KeyModifiers::NONE),
     ),
-    keybinding!(NavigationAction::Zoom(ZoomDirection::Out), "Zoom out";
+    keybinding!(Interaction::Zoom(ZoomDirection::Out), "Zoom out";
         (KeyCode::Char('-'), KeyModifiers::NONE),
     ),
-    keybinding!(NavigationAction::Pan(PanDirection::Left), "Pan left";
-        (KeyCode::Char('H'), KeyModifiers::NONE),
+    keybinding!(Interaction::Pan(PanDirection::Left), "Pan left";
+        (KeyCode::Char('H'), KeyModifiers::SHIFT),
         (KeyCode::Left, KeyModifiers::SHIFT),
     ),
-    keybinding!(NavigationAction::Pan(PanDirection::Right), "Pan right";
-        (KeyCode::Char('L'), KeyModifiers::NONE),
+    keybinding!(Interaction::Pan(PanDirection::Right), "Pan right";
+        (KeyCode::Char('L'), KeyModifiers::SHIFT),
         (KeyCode::Right, KeyModifiers::SHIFT),
     ),
-    keybinding!(NavigationAction::Pan(PanDirection::Up), "Pan up";
-        (KeyCode::Char('K'), KeyModifiers::NONE),
+    keybinding!(Interaction::Pan(PanDirection::Up), "Pan up";
+        (KeyCode::Char('K'), KeyModifiers::SHIFT),
         (KeyCode::Up, KeyModifiers::SHIFT),
     ),
-    keybinding!(NavigationAction::Pan(PanDirection::Down), "Pan down";
-        (KeyCode::Char('J'), KeyModifiers::NONE),
+    keybinding!(Interaction::Pan(PanDirection::Down), "Pan down";
+        (KeyCode::Char('J'), KeyModifiers::SHIFT),
         (KeyCode::Down, KeyModifiers::SHIFT),
     ),
 ];
 
-pub fn action_for_key(key: KeyCode, modifiers: KeyModifiers) -> NavigationAction {
+pub fn interaction_for_key(key: KeyCode, modifiers: KeyModifiers) -> Option<Interaction> {
     KEYBINDINGS
         .iter()
         .find(|binding| {
@@ -100,5 +98,4 @@ pub fn action_for_key(key: KeyCode, modifiers: KeyModifiers) -> NavigationAction
                 .any(|k| k.code == key && k.modifiers == modifiers)
         })
         .map(|binding| binding.action)
-        .unwrap_or(NavigationAction::None)
 }
