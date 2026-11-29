@@ -8,18 +8,22 @@ mod image;
 mod image_cache;
 mod image_loader;
 mod keybindings;
+mod overlay;
+mod terminal;
 mod ui;
 mod view;
 mod vips_formats;
 
 use crate::ui::UiState;
 use app::{AppAction, AppState};
+use events::Event;
 use fs_watcher::FilesystemWatcher;
 use futures_util::StreamExt;
 use geometry::Size;
 use image_loader::ImageLoader;
 use ratatui::DefaultTerminal;
 use ratatui_image::picker::Picker;
+use terminal::TerminalSession;
 use tokio::select;
 use vips::VipsInstance;
 
@@ -36,6 +40,9 @@ pub enum AppError {
     VipsInit(#[from] vips::Error),
 
     #[error(transparent)]
+    Terminal(#[from] crate::terminal::TerminalError),
+
+    #[error(transparent)]
     Gallery(#[from] crate::gallery::GalleryError),
 
     #[error(transparent)]
@@ -44,60 +51,59 @@ pub enum AppError {
     #[error(transparent)]
     Ui(#[from] crate::ui::UiError),
 
-    // Runtime::new, terminal.draw, and EventStream all use this.
+    // terminal.draw and EventStream use this.
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }
 
-fn main() {
-    if let Err(err) = run() {
+#[tokio::main]
+async fn main() {
+    if let Err(err) = run().await {
         eprintln!("{err}");
         std::process::exit(1);
     }
 }
 
-fn run() -> Result<(), AppError> {
+async fn run() -> Result<(), AppError> {
     let args = cli::parse();
     let picker = Picker::from_query_stdio()?;
     let _vips = VipsInstance::new("scry", true)?;
     vips::set_concurrency(VIPS_CONCURRENCY);
 
-    ratatui::run(|terminal| {
-        let runtime = tokio::runtime::Runtime::new()?;
-        let mut event_stream = crossterm::event::EventStream::new();
+    let mut session = TerminalSession::enter()?;
+    let terminal = session.terminal();
 
-        runtime.block_on(async {
-            let font_size = picker.font_size();
-            let (image_loader, mut image_loader_results) = ImageLoader::new(picker);
-            let mut app = AppState::new(
-                image_loader,
-                &args.path,
-                Size::new(font_size.width.into(), font_size.height.into()),
-            )?;
-            let (_fs_watcher, mut fs_watcher_events) = FilesystemWatcher::new(app.directory())?;
+    let mut event_stream = crossterm::event::EventStream::new();
 
-            let ui_state = UiState::from_terminal_size(terminal.size()?.into())?;
-            let mut action = app.update(ui_state.into());
+    let font_size = picker.font_size();
+    let (image_loader, mut image_loader_results) = ImageLoader::new(picker);
+    let mut app = AppState::new(
+        image_loader,
+        &args.path,
+        Size::new(font_size.width.into(), font_size.height.into()),
+    )?;
+    let (_fs_watcher, mut fs_watcher_events) = FilesystemWatcher::new(app.directory())?;
 
-            while handle_action(terminal, &mut app, action)? {
-                action = select! {
-                    Some(event) = event_stream.next() => {
-                        app.update(event?.into())
-                    }
+    let ui_state = UiState::from_terminal_size(terminal.size()?.into())?;
+    let mut action = app.update(Event::from_ui_state(ui_state));
 
-                    Some(event) = image_loader_results.recv() => {
-                        app.update(event.into())
-                    }
-
-                    Some(event) = fs_watcher_events.recv() => {
-                        app.update(event.into())
-                    }
-                };
+    while handle_action(terminal, &mut app, action)? {
+        action = select! {
+            Some(event) = event_stream.next() => {
+                app.update(Event::from_terminal(event?, app.overlay(), app.ui_state().mouse_areas(), app.pointer_state()))
             }
 
-            Ok(())
-        })
-    })
+            Some(event) = image_loader_results.recv() => {
+                app.update(Event::from_image_loader(event))
+            }
+
+            Some(event) = fs_watcher_events.recv() => {
+                app.update(Event::from_filesystem_change(event))
+            }
+        };
+    }
+
+    Ok(())
 }
 
 fn handle_action(
@@ -109,7 +115,7 @@ fn handle_action(
 
     while current_action == AppAction::Redraw {
         let ui_state = render(terminal, app)?;
-        current_action = app.update(ui_state.into());
+        current_action = app.update(Event::from_ui_state(ui_state));
     }
 
     Ok(current_action != AppAction::Quit)

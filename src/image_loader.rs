@@ -51,7 +51,7 @@ impl JobQueue {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ImageLoadResult {
     pub tag: ImageTag,
     pub image: Result<Image, ImageError>,

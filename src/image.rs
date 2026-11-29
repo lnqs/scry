@@ -4,23 +4,24 @@ use ratatui::layout::Size as RatatuiSize;
 use ratatui_image::{Resize, picker::Picker, protocol::Protocol};
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::SystemTime;
 use vips::{VipsBandFormat, VipsImage, VipsInterpretation, VipsSize};
 
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, thiserror::Error)]
 pub enum ImageError {
     #[error("failed to decode image: {0}")]
-    Decode(#[from] vips::Error),
+    Decode(#[source] Arc<vips::Error>),
     #[error("unsupported band count: {0}")]
     UnsupportedBands(u32),
     #[error("invalid image buffer")]
     InvalidBuffer,
     #[error("failed to read file metadata: {0}")]
-    Metadata(#[from] std::io::Error),
+    Metadata(#[source] Arc<std::io::Error>),
     #[error("failed to setup rendering format: {0}")]
-    Protocol(#[from] ratatui_image::errors::Errors),
+    Protocol(#[source] Arc<ratatui_image::errors::Errors>),
     #[error("image size conversion error: {0}")]
-    IntegerConversion(#[from] std::num::TryFromIntError),
+    IntegerConversion(#[source] Arc<std::num::TryFromIntError>),
 }
 
 impl ImageError {
@@ -32,6 +33,30 @@ impl ImageError {
             Self::Protocol(_) => "Couldn't display image in this terminal",
             Self::IntegerConversion(_) => "Failed to parse image size",
         }
+    }
+}
+
+impl From<vips::Error> for ImageError {
+    fn from(err: vips::Error) -> Self {
+        Self::Decode(Arc::new(err))
+    }
+}
+
+impl From<std::io::Error> for ImageError {
+    fn from(err: std::io::Error) -> Self {
+        Self::Metadata(Arc::new(err))
+    }
+}
+
+impl From<ratatui_image::errors::Errors> for ImageError {
+    fn from(err: ratatui_image::errors::Errors) -> Self {
+        Self::Protocol(Arc::new(err))
+    }
+}
+
+impl From<std::num::TryFromIntError> for ImageError {
+    fn from(err: std::num::TryFromIntError) -> Self {
+        Self::IntegerConversion(Arc::new(err))
     }
 }
 

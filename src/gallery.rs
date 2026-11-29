@@ -129,10 +129,6 @@ impl Gallery {
         self.files.len()
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.files.is_empty()
-    }
-
     pub fn navigate(&mut self, offset: isize) {
         if let Some(index) = self.index_at_offset(offset) {
             self.index = index;

@@ -5,8 +5,9 @@ use crate::geometry::Size;
 use crate::image::{DecodeMode, ImageError, ImageTag};
 use crate::image_cache::{ImageCache, SharedImage};
 use crate::image_loader::{ImageLoadResult, ImageLoader, Priority};
-use crate::keybindings::Interaction;
-use crate::ui::UiState;
+use crate::keybindings::{OverlayInteraction, ViewerInteraction};
+use crate::overlay::Overlay;
+use crate::ui::{PointerState, UiState};
 use crate::view::{DecodeModeContext, PanDirection, ViewState, ViewUpdateContext, ZoomDirection};
 use std::cell::RefCell;
 use std::path::Path;
@@ -15,13 +16,20 @@ use std::rc::Rc;
 const PREFETCH_DEPTH_PRIMARY: isize = 5;
 const PREFETCH_DEPTH_SECONDARY: isize = 2;
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum AppAction {
     None,
     Redraw,
     Quit,
 }
 
+impl AppAction {
+    pub fn merge(self, other: AppAction) -> Self {
+        self.max(other)
+    }
+}
+
+#[derive(Debug)]
 pub enum ImageView {
     Empty,
     Loading(ImageTag),
@@ -43,8 +51,10 @@ pub struct AppState {
     image: ImageView,
     view_state: ViewState,
     ui_state: UiState,
+    pointer_state: PointerState,
     font_size: Size,
     last_motion: Option<Motion>,
+    overlay: Overlay,
 }
 
 impl AppState {
@@ -60,8 +70,10 @@ impl AppState {
             image: ImageView::Empty,
             view_state: ViewState::new(),
             ui_state: UiState::default(),
+            pointer_state: PointerState::default(),
             font_size,
             last_motion: None,
+            overlay: Overlay::None,
         })
     }
 
@@ -81,10 +93,24 @@ impl AppState {
         &self.view_state
     }
 
+    pub fn overlay(&self) -> &Overlay {
+        &self.overlay
+    }
+
+    pub fn ui_state(&self) -> &UiState {
+        &self.ui_state
+    }
+
+    pub fn pointer_state(&self) -> &PointerState {
+        &self.pointer_state
+    }
+
     pub fn update(&mut self, event: Event) -> AppAction {
         match event {
             Event::UiState(ui_state) => self.on_ui_state_update(ui_state),
-            Event::Interaction(interaction) => self.on_interaction(interaction),
+            Event::PointerState(pointer_state) => self.on_pointer_state_update(pointer_state),
+            Event::ViewerInteraction(interaction) => self.on_viewer_interaction(interaction),
+            Event::OverlayInteraction(interaction) => self.on_overlay_interaction(interaction),
             Event::TerminalResize => self.on_terminal_resize(),
             Event::ImageLoaded(result) => self.on_image_loaded(result),
             Event::FilesystemChange(event) => self.on_filesystem_change(event),
@@ -93,35 +119,64 @@ impl AppState {
     }
 
     fn on_ui_state_update(&mut self, ui_state: UiState) -> AppAction {
-        if self.ui_state != ui_state {
-            self.ui_state = ui_state;
+        let image_area_cells_changed =
+            self.ui_state.image_area_cells() != ui_state.image_area_cells();
+
+        self.ui_state = ui_state;
+
+        if image_area_cells_changed {
             self.update_images();
             return AppAction::Redraw;
         }
+
         AppAction::None
     }
 
-    fn on_interaction(&mut self, interaction: Interaction) -> AppAction {
+    fn on_pointer_state_update(&mut self, pointer_state: PointerState) -> AppAction {
+        let on_click = if self.pointer_state.left_pressed()
+            && !pointer_state.left_pressed()
+            && let Some(hovered_area_id) = pointer_state.hovered_area()
+            && let Some(mouse_area) = self
+                .ui_state
+                .mouse_areas()
+                .iter()
+                .find(|area| area.id() == hovered_area_id)
+        {
+            Some(mouse_area.on_click().clone())
+        } else {
+            None
+        };
+
+        self.pointer_state = pointer_state;
+
+        let mut action = AppAction::Redraw;
+        if let Some(event) = on_click {
+            action = action.merge(self.update(event));
+        }
+        action
+    }
+
+    fn on_viewer_interaction(&mut self, interaction: ViewerInteraction) -> AppAction {
         match interaction {
-            Interaction::Quit => AppAction::Quit,
-            Interaction::Navigate(offset) => {
+            ViewerInteraction::Quit => AppAction::Quit,
+            ViewerInteraction::Navigate(offset) => {
                 self.view_state.on_navigate();
                 self.gallery.navigate(offset);
                 self.last_motion = Some(Motion::Navigate(offset));
                 self.update_images();
                 AppAction::Redraw
             }
-            Interaction::CycleZoomMode => {
+            ViewerInteraction::CycleZoomMode => {
                 self.view_state.cycle_zoom_mode();
                 self.last_motion = None;
                 self.update_images();
                 AppAction::Redraw
             }
-            Interaction::TogglePreserveZoom => {
+            ViewerInteraction::TogglePreserveZoom => {
                 self.view_state.toggle_preserve_zoom();
                 AppAction::Redraw
             }
-            Interaction::Zoom(direction) => {
+            ViewerInteraction::Zoom(direction) => {
                 if let ImageView::Ready(ref image) = self.image {
                     let ctx = self.build_view_update_context(image);
                     self.view_state.update_zoom(direction, &ctx);
@@ -132,7 +187,7 @@ impl AppState {
 
                 AppAction::None
             }
-            Interaction::Pan(direction) => {
+            ViewerInteraction::Pan(direction) => {
                 if let ImageView::Ready(ref image) = self.image {
                     let ctx = self.build_view_update_context(image);
                     self.last_motion = Some(Motion::Pan(direction));
@@ -142,6 +197,19 @@ impl AppState {
                 }
 
                 AppAction::None
+            }
+            ViewerInteraction::Help => {
+                self.overlay = Overlay::Help;
+                AppAction::Redraw
+            }
+        }
+    }
+
+    fn on_overlay_interaction(&mut self, interaction: OverlayInteraction) -> AppAction {
+        match interaction {
+            OverlayInteraction::Close => {
+                self.overlay = Overlay::None;
+                AppAction::Redraw
             }
         }
     }

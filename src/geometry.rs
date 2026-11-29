@@ -4,6 +4,12 @@ pub struct Position {
     pub y: u32,
 }
 
+impl Position {
+    pub fn new(x: u32, y: u32) -> Self {
+        Self { x, y }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Size {
     pub w: u32,
@@ -62,5 +68,35 @@ impl From<ratatui::layout::Size> for Size {
 impl std::fmt::Display for Size {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "{}x{}", self.w, self.h)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct Rect {
+    position: Position,
+    size: Size,
+}
+
+impl Rect {
+    pub fn contains(&self, position: &Position) -> bool {
+        position.x >= self.position.x
+            && position.x < self.position.x.saturating_add(self.size.w)
+            && position.y >= self.position.y
+            && position.y < self.position.y.saturating_add(self.size.h)
+    }
+}
+
+impl From<ratatui::layout::Rect> for Rect {
+    fn from(rect: ratatui::layout::Rect) -> Self {
+        Self {
+            position: Position {
+                x: rect.x.into(),
+                y: rect.y.into(),
+            },
+            size: Size {
+                w: rect.width.into(),
+                h: rect.height.into(),
+            },
+        }
     }
 }
