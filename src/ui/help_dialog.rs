@@ -1,6 +1,5 @@
-use crate::events::Event;
-use crate::keybindings::{OverlayInteraction, help_entries};
-use crate::ui::button::Button;
+use crate::keybindings::help_entries;
+use crate::ui::button::{Button, ButtonStyle};
 use crate::ui::overlay::Overlay;
 use crate::ui::{PointerState, UiState, WidgetId};
 use ratatui::buffer::Buffer;
@@ -29,8 +28,8 @@ impl HelpDialog {
         Button::new(
             WidgetId("help.close"),
             "Close",
+            ButtonStyle::Primary,
             self.pointer_state,
-            Event::OverlayInteraction(OverlayInteraction::Close),
         )
     }
 

@@ -10,11 +10,13 @@ pub enum ViewerInteraction {
     Zoom(ZoomDirection),
     Pan(PanDirection),
     Help,
+    Delete,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OverlayInteraction {
     Close,
+    Confirm,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -96,6 +98,10 @@ const VIEWER_KEYBINDINGS: &[KeyBinding] = &[
         (KeyCode::Char('?'), KeyModifiers::NONE),
         (KeyCode::F(1), KeyModifiers::NONE),
     ),
+    keybinding!(ViewerInteraction::Delete, "Delete image";
+        (KeyCode::Char('d'), KeyModifiers::NONE),
+        (KeyCode::Delete, KeyModifiers::NONE),
+    ),
 ];
 
 pub fn viewer_interaction(key: KeyCode, modifiers: KeyModifiers) -> Option<ViewerInteraction> {
@@ -113,6 +119,7 @@ pub fn viewer_interaction(key: KeyCode, modifiers: KeyModifiers) -> Option<Viewe
 pub fn modal_interaction(key: KeyCode, modifiers: KeyModifiers) -> Option<OverlayInteraction> {
     match (key, modifiers) {
         (KeyCode::Esc, KeyModifiers::NONE) => Some(OverlayInteraction::Close),
+        (KeyCode::Enter, KeyModifiers::NONE) => Some(OverlayInteraction::Confirm),
         _ => None,
     }
 }

@@ -12,10 +12,10 @@ image = "0.25.10"
 lru = "0.19.0"
 notify = "9.0.0"
 notify-debouncer-mini = "0.8.0"
-ratatui = { version = "0.30.2", features = ["crossterm"] }
+ratatui = { version = "0.30.2", features = ["crossterm", "unstable-rendered-line-info"] }
 ratatui-image = "11.1.0"
 thiserror = "2.0.21"
-tokio = { version = "1.54.1", default-features = false, features = ["macros", "rt-multi-thread", "sync"] }
+tokio = { version = "1.54.1", default-features = false, features = ["macros", "rt-multi-thread", "sync", "time"] }
 vips = "0.2.0"
 vips-sys = "0.3.0"
 

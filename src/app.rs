@@ -6,10 +6,11 @@ use crate::image::{DecodeMode, ImageError, ImageTag};
 use crate::image_cache::{ImageCache, SharedImage};
 use crate::image_loader::{ImageLoadResult, ImageLoader, Priority};
 use crate::keybindings::{OverlayInteraction, ViewerInteraction};
-use crate::overlay::Overlay;
-use crate::ui::{PointerState, UiState};
+use crate::overlay::{Overlay, Toast, ToastKind};
+use crate::ui::{PointerState, UiState, WidgetId};
 use crate::view::{DecodeModeContext, PanDirection, ViewState, ViewUpdateContext, ZoomDirection};
 use std::cell::RefCell;
+use std::fs;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -55,6 +56,7 @@ pub struct AppState {
     font_size: Size,
     last_motion: Option<Motion>,
     overlay: Overlay,
+    toast: Option<Toast>,
 }
 
 impl AppState {
@@ -74,6 +76,7 @@ impl AppState {
             font_size,
             last_motion: None,
             overlay: Overlay::None,
+            toast: None,
         })
     }
 
@@ -97,6 +100,10 @@ impl AppState {
         &self.overlay
     }
 
+    pub fn toast(&self) -> &Option<Toast> {
+        &self.toast
+    }
+
     pub fn ui_state(&self) -> &UiState {
         &self.ui_state
     }
@@ -114,6 +121,7 @@ impl AppState {
             Event::TerminalResize => self.on_terminal_resize(),
             Event::ImageLoaded(result) => self.on_image_loaded(result),
             Event::FilesystemChange(event) => self.on_filesystem_change(event),
+            Event::ToastExpired => self.on_toast_expired(),
             Event::None => AppAction::None,
         }
     }
@@ -142,7 +150,18 @@ impl AppState {
                 .iter()
                 .find(|area| area.id() == hovered_area_id)
         {
-            Some(mouse_area.on_click().clone())
+            match mouse_area.id() {
+                WidgetId("help.close") => {
+                    Some(Event::OverlayInteraction(OverlayInteraction::Close))
+                }
+                WidgetId("delete.cancel") => {
+                    Some(Event::OverlayInteraction(OverlayInteraction::Close))
+                }
+                WidgetId("delete.confirm") => {
+                    Some(Event::OverlayInteraction(OverlayInteraction::Confirm))
+                }
+                WidgetId(_) => None,
+            }
         } else {
             None
         };
@@ -202,15 +221,39 @@ impl AppState {
                 self.overlay = Overlay::Help;
                 AppAction::Redraw
             }
+            ViewerInteraction::Delete => match self.gallery.current() {
+                Some(path) => {
+                    self.overlay = Overlay::Delete(path.to_path_buf());
+                    AppAction::Redraw
+                }
+                None => AppAction::None,
+            },
         }
     }
 
     fn on_overlay_interaction(&mut self, interaction: OverlayInteraction) -> AppAction {
-        match interaction {
-            OverlayInteraction::Close => {
+        match (&self.overlay, interaction) {
+            (_, OverlayInteraction::Close) => {
                 self.overlay = Overlay::None;
                 AppAction::Redraw
             }
+            (Overlay::Help, OverlayInteraction::Confirm) => {
+                self.overlay = Overlay::None;
+                AppAction::Redraw
+            }
+            (Overlay::Delete(path), OverlayInteraction::Confirm) => {
+                if fs::remove_file(path).is_ok() {
+                    self.gallery.update(vec![path.to_owned()]);
+                } else {
+                    self.toast = Some(Toast::new(
+                        ToastKind::Error,
+                        &format!("Failed to delete `{}`", path.to_string_lossy()),
+                    ));
+                }
+                self.overlay = Overlay::None;
+                AppAction::Redraw
+            }
+            (Overlay::None, _) => unreachable!(),
         }
     }
 
@@ -256,6 +299,11 @@ impl AppState {
             }
         }
         self.update_images();
+        AppAction::Redraw
+    }
+
+    fn on_toast_expired(&mut self) -> AppAction {
+        self.toast = None;
         AppAction::Redraw
     }
 

@@ -88,6 +88,8 @@ async fn run() -> Result<(), AppError> {
     let mut action = app.update(Event::from_ui_state(ui_state));
 
     while handle_action(terminal, &mut app, action)? {
+        let toast_deadline = app.toast().as_ref().map(|t| t.expires_at());
+
         action = select! {
             Some(event) = event_stream.next() => {
                 app.update(Event::from_terminal(event?, app.overlay(), app.ui_state().mouse_areas(), app.pointer_state()))
@@ -99,6 +101,10 @@ async fn run() -> Result<(), AppError> {
 
             Some(event) = fs_watcher_events.recv() => {
                 app.update(Event::from_filesystem_change(event))
+            }
+
+            Some(_) = conditional_sleep_until(toast_deadline) => {
+                app.update(Event::ToastExpired)
             }
         };
     }
@@ -129,4 +135,14 @@ fn render(terminal: &mut DefaultTerminal, app: &AppState) -> Result<UiState, App
     })?;
 
     Ok(ui_state)
+}
+
+async fn conditional_sleep_until(t: Option<std::time::Instant>) -> Option<()> {
+    match t {
+        Some(timer) => {
+            let _: () = tokio::time::sleep_until(timer.into()).await;
+            Some(())
+        }
+        None => None,
+    }
 }

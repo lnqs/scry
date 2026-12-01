@@ -1,16 +1,19 @@
 mod button;
+mod confirm_delete_dialog;
 mod help_dialog;
 mod image_pane;
 mod overlay;
 mod status_bar;
+mod toaster;
 
 use crate::app::AppState;
-use crate::events::Event;
 use crate::geometry::{Position, Rect, Size};
 use crate::overlay::Overlay as OverlayType;
+use crate::ui::confirm_delete_dialog::ConfirmDeleteDialog;
 use crate::ui::help_dialog::HelpDialog;
 use crate::ui::image_pane::ImagePane;
 use crate::ui::status_bar::StatusBar;
+use crate::ui::toaster::Toaster;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect as RatatuiRect, Size as RatatuiSize};
 
@@ -27,20 +30,15 @@ pub struct WidgetId(pub &'static str);
 pub struct MouseArea {
     id: WidgetId,
     area: Rect,
-    on_click: Event,
 }
 
 impl MouseArea {
-    pub fn new(id: WidgetId, area: Rect, on_click: Event) -> Self {
-        Self { id, area, on_click }
+    pub fn new(id: WidgetId, area: Rect) -> Self {
+        Self { id, area }
     }
 
     pub fn id(&self) -> &WidgetId {
         &self.id
-    }
-
-    pub fn on_click(&self) -> &Event {
-        &self.on_click
     }
 
     pub fn contains(&self, position: &Position) -> bool {
@@ -56,7 +54,7 @@ pub struct UiState {
 
 impl UiState {
     pub fn from_terminal_size(size: Size) -> Result<Self, UiError> {
-        let layout = calculate_root_layout(RatatuiSize::try_from(size)?.into());
+        let layout = calculate_root_layout(RatatuiSize::try_from(size)?.into(), false);
 
         Ok(Self {
             image_area_cells: layout.image.as_size().into(),
@@ -109,19 +107,27 @@ impl PointerState {
 #[derive(Debug, Clone)]
 struct AppLayout {
     image: RatatuiRect,
+    toaster: RatatuiRect,
     status_bar: RatatuiRect,
 }
 
-fn calculate_root_layout(area: RatatuiRect) -> AppLayout {
-    let layout = Layout::vertical([Constraint::Fill(1), Constraint::Length(1)]).split(area);
+fn calculate_root_layout(area: RatatuiRect, toast_visible: bool) -> AppLayout {
+    let toaster_height = if toast_visible { 3 } else { 0 };
+    let layout = Layout::vertical([
+        Constraint::Fill(1),
+        Constraint::Length(toaster_height),
+        Constraint::Length(1),
+    ])
+    .split(area);
     AppLayout {
         image: layout[0],
-        status_bar: layout[1],
+        toaster: layout[1],
+        status_bar: layout[2],
     }
 }
 
 pub fn render(app: &AppState, frame: &mut Frame<'_>) -> UiState {
-    let layout = calculate_root_layout(frame.area());
+    let layout = calculate_root_layout(frame.area(), app.toast().is_some());
 
     let mut ui_state = UiState {
         image_area_cells: layout.image.as_size().into(),
@@ -135,12 +141,22 @@ pub fn render(app: &AppState, frame: &mut Frame<'_>) -> UiState {
         .position(app.gallery().index(), app.gallery().len());
     frame.render_widget(status_bar, layout.status_bar);
 
+    if let Some(toast) = app.toast() {
+        let toaster = Toaster::new(toast);
+        frame.render_widget(toaster, layout.toaster);
+    }
+
     match app.overlay() {
         OverlayType::None => frame.render_widget(ImagePane::new(app.image()), layout.image),
         OverlayType::Help => {
             let help_dialog = HelpDialog::new(*app.pointer_state());
             help_dialog.register_mouse_areas(&mut ui_state, layout.image);
             frame.render_widget(help_dialog, layout.image);
+        }
+        OverlayType::Delete(path) => {
+            let confirm_dialog = ConfirmDeleteDialog::new(path, *app.pointer_state());
+            confirm_dialog.register_mouse_areas(&mut ui_state, layout.image);
+            frame.render_widget(confirm_dialog, layout.image);
         }
     }
 

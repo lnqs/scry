@@ -17,6 +17,7 @@ pub enum Event {
     TerminalResize,
     ImageLoaded(ImageLoadResult),
     FilesystemChange(FilesystemEvent),
+    ToastExpired,
     None,
 }
 
