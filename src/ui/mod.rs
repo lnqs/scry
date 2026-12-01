@@ -3,7 +3,9 @@ mod confirm_delete_dialog;
 mod help_dialog;
 mod image_pane;
 mod overlay;
+mod rename_dialog;
 mod status_bar;
+mod text_input;
 mod toaster;
 
 use crate::app::AppState;
@@ -12,6 +14,7 @@ use crate::overlay::Overlay as OverlayType;
 use crate::ui::confirm_delete_dialog::ConfirmDeleteDialog;
 use crate::ui::help_dialog::HelpDialog;
 use crate::ui::image_pane::ImagePane;
+use crate::ui::rename_dialog::RenameDialog;
 use crate::ui::status_bar::StatusBar;
 use crate::ui::toaster::Toaster;
 use ratatui::Frame;
@@ -157,6 +160,12 @@ pub fn render(app: &AppState, frame: &mut Frame<'_>) -> UiState {
             let confirm_dialog = ConfirmDeleteDialog::new(path, *app.pointer_state());
             confirm_dialog.register_mouse_areas(&mut ui_state, layout.image);
             frame.render_widget(confirm_dialog, layout.image);
+        }
+        OverlayType::Rename(_, input) => {
+            let rename_dialog = RenameDialog::new(input, *app.pointer_state());
+            rename_dialog.register_mouse_areas(&mut ui_state, layout.image);
+            frame.set_cursor_position(rename_dialog.cursor_position(layout.image));
+            frame.render_widget(rename_dialog, layout.image);
         }
     }
 

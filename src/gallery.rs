@@ -98,6 +98,16 @@ impl Gallery {
         self.restore_index(current);
     }
 
+    pub fn select_by_path(&mut self, path: &Path) {
+        if let Some(path) = self.normalize_path(path.to_path_buf()) {
+            self.index = self
+                .files
+                .iter()
+                .position(|f| f == &path)
+                .unwrap_or(self.index);
+        }
+    }
+
     fn normalize_path(&self, path: PathBuf) -> Option<PathBuf> {
         if path.as_path() == self.directory {
             return None;

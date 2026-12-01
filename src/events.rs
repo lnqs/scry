@@ -7,6 +7,8 @@ use crate::keybindings::{
 use crate::overlay::Overlay;
 use crate::ui::{MouseArea, PointerState, UiState};
 use crossterm::event::{Event as TerminalEvent, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
+use tui_input::InputRequest;
+use tui_input::backend::crossterm::to_input_request;
 
 #[derive(Debug, Clone)]
 pub enum Event {
@@ -14,6 +16,7 @@ pub enum Event {
     PointerState(PointerState),
     ViewerInteraction(ViewerInteraction),
     OverlayInteraction(OverlayInteraction),
+    InputRequest(InputRequest),
     TerminalResize,
     ImageLoaded(ImageLoadResult),
     FilesystemChange(FilesystemEvent),
@@ -33,7 +36,9 @@ impl Event {
         pointer_state: &PointerState,
     ) -> Self {
         match terminal_event {
-            TerminalEvent::Key(key_event) => Self::map_terminal_key_event(key_event, overlay),
+            TerminalEvent::Key(key_event) => {
+                Self::map_terminal_key_event(key_event, terminal_event, overlay)
+            }
             TerminalEvent::Mouse(mouse_event) => {
                 Self::map_terminal_mouse_event(mouse_event, mouse_areas, pointer_state)
             }
@@ -50,7 +55,11 @@ impl Event {
         Event::FilesystemChange(filesystem_event)
     }
 
-    fn map_terminal_key_event(key_event: KeyEvent, overlay: &Overlay) -> Self {
+    fn map_terminal_key_event(
+        key_event: KeyEvent,
+        raw_event: TerminalEvent,
+        overlay: &Overlay,
+    ) -> Self {
         if !key_event.is_press() {
             return Event::None;
         }
@@ -61,6 +70,7 @@ impl Event {
             _ => modal_interaction(key_event.code, key_event.modifiers)
                 .map(Event::OverlayInteraction),
         }
+        .or_else(|| to_input_request(&raw_event).map(Event::InputRequest))
         .unwrap_or(Event::None)
     }
 

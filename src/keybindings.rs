@@ -11,6 +11,7 @@ pub enum ViewerInteraction {
     Pan(PanDirection),
     Help,
     Delete,
+    Rename,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -101,6 +102,10 @@ const VIEWER_KEYBINDINGS: &[KeyBinding] = &[
     keybinding!(ViewerInteraction::Delete, "Delete image";
         (KeyCode::Char('d'), KeyModifiers::NONE),
         (KeyCode::Delete, KeyModifiers::NONE),
+    ),
+    keybinding!(ViewerInteraction::Rename, "Rename image";
+        (KeyCode::Char('r'), KeyModifiers::NONE),
+        (KeyCode::F(2), KeyModifiers::NONE),
     ),
 ];
 

@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
+use tui_input::Input;
 
 const TOAST_DURATION: u64 = 5;
 
@@ -8,6 +9,7 @@ pub enum Overlay {
     None,
     Help,
     Delete(PathBuf),
+    Rename(PathBuf, Input),
 }
 
 #[derive(Debug, Clone, Copy)]

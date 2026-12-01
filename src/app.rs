@@ -11,8 +11,9 @@ use crate::ui::{PointerState, UiState, WidgetId};
 use crate::view::{DecodeModeContext, PanDirection, ViewState, ViewUpdateContext, ZoomDirection};
 use std::cell::RefCell;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use tui_input::{Input, InputRequest};
 
 const PREFETCH_DEPTH_PRIMARY: isize = 5;
 const PREFETCH_DEPTH_SECONDARY: isize = 2;
@@ -118,6 +119,7 @@ impl AppState {
             Event::PointerState(pointer_state) => self.on_pointer_state_update(pointer_state),
             Event::ViewerInteraction(interaction) => self.on_viewer_interaction(interaction),
             Event::OverlayInteraction(interaction) => self.on_overlay_interaction(interaction),
+            Event::InputRequest(input_request) => self.on_input_request(input_request),
             Event::TerminalResize => self.on_terminal_resize(),
             Event::ImageLoaded(result) => self.on_image_loaded(result),
             Event::FilesystemChange(event) => self.on_filesystem_change(event),
@@ -158,6 +160,12 @@ impl AppState {
                     Some(Event::OverlayInteraction(OverlayInteraction::Close))
                 }
                 WidgetId("delete.confirm") => {
+                    Some(Event::OverlayInteraction(OverlayInteraction::Confirm))
+                }
+                WidgetId("rename.cancel") => {
+                    Some(Event::OverlayInteraction(OverlayInteraction::Close))
+                }
+                WidgetId("rename.confirm") => {
                     Some(Event::OverlayInteraction(OverlayInteraction::Confirm))
                 }
                 WidgetId(_) => None,
@@ -228,6 +236,16 @@ impl AppState {
                 }
                 None => AppAction::None,
             },
+            ViewerInteraction::Rename => match self.gallery.current() {
+                Some(path) => {
+                    self.overlay = Overlay::Rename(
+                        path.to_path_buf(),
+                        Input::new(path.to_string_lossy().to_string()),
+                    );
+                    AppAction::Redraw
+                }
+                None => AppAction::None,
+            },
         }
     }
 
@@ -242,18 +260,49 @@ impl AppState {
                 AppAction::Redraw
             }
             (Overlay::Delete(path), OverlayInteraction::Confirm) => {
-                if fs::remove_file(path).is_ok() {
-                    self.gallery.update(vec![path.to_owned()]);
-                } else {
-                    self.toast = Some(Toast::new(
-                        ToastKind::Error,
-                        &format!("Failed to delete `{}`", path.to_string_lossy()),
-                    ));
+                match fs::remove_file(path) {
+                    Ok(()) => self.gallery.update(vec![path.to_owned()]),
+                    Err(error) => {
+                        self.toast = Some(Toast::new(
+                            ToastKind::Error,
+                            &format!("Failed to delete `{}`: {}", path.to_string_lossy(), error),
+                        ))
+                    }
                 }
+
+                self.overlay = Overlay::None;
+                AppAction::Redraw
+            }
+            (Overlay::Rename(source, input), OverlayInteraction::Confirm) => {
+                let dest = PathBuf::from(input.to_string());
+                match fs::rename(source, &dest) {
+                    Ok(()) => {
+                        self.gallery
+                            .update(vec![source.to_path_buf(), dest.clone()]);
+                        self.gallery.select_by_path(&dest);
+                    }
+                    Err(error) => {
+                        self.toast = Some(Toast::new(
+                            ToastKind::Error,
+                            &format!("Failed to rename `{}`: {}", source.to_string_lossy(), error),
+                        ));
+                    }
+                }
+
                 self.overlay = Overlay::None;
                 AppAction::Redraw
             }
             (Overlay::None, _) => unreachable!(),
+        }
+    }
+
+    fn on_input_request(&mut self, input_request: InputRequest) -> AppAction {
+        match self.overlay {
+            Overlay::Rename(_, ref mut input) => {
+                input.handle(input_request);
+                AppAction::Redraw
+            }
+            _ => AppAction::None,
         }
     }
 
