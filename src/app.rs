@@ -1,7 +1,7 @@
 use crate::events::Event;
 use crate::fs_watcher::FilesystemEvent;
 use crate::gallery::{Gallery, GalleryError};
-use crate::geometry::Size;
+use crate::geometry::{Position, Size};
 use crate::image::{DecodeMode, ImageError, ImageTag};
 use crate::image_cache::{ImageCache, SharedImage};
 use crate::image_loader::{ImageLoadResult, ImageLoader, Priority};
@@ -36,6 +36,7 @@ pub enum ImageView {
     Empty,
     Loading(ImageTag),
     Ready(SharedImage),
+    Updating(SharedImage, ImageTag),
     Failed(ImageError),
 }
 
@@ -143,44 +144,79 @@ impl AppState {
     }
 
     fn on_pointer_state_update(&mut self, pointer_state: PointerState) -> AppAction {
-        let on_click = if self.pointer_state.left_pressed()
-            && !pointer_state.left_pressed()
-            && let Some(hovered_area_id) = pointer_state.hovered_area()
-            && let Some(mouse_area) = self
-                .ui_state
-                .mouse_areas()
-                .iter()
-                .find(|area| area.id() == hovered_area_id)
-        {
-            match mouse_area.id() {
-                WidgetId("help.close") => {
-                    Some(Event::OverlayInteraction(OverlayInteraction::Close))
-                }
-                WidgetId("delete.cancel") => {
-                    Some(Event::OverlayInteraction(OverlayInteraction::Close))
-                }
-                WidgetId("delete.confirm") => {
-                    Some(Event::OverlayInteraction(OverlayInteraction::Confirm))
-                }
-                WidgetId("rename.cancel") => {
-                    Some(Event::OverlayInteraction(OverlayInteraction::Close))
-                }
-                WidgetId("rename.confirm") => {
-                    Some(Event::OverlayInteraction(OverlayInteraction::Confirm))
-                }
-                WidgetId(_) => None,
-            }
-        } else {
-            None
-        };
+        let mut action = AppAction::None;
 
+        let prev = self.pointer_state;
+        let next = pointer_state;
         self.pointer_state = pointer_state;
 
-        let mut action = AppAction::Redraw;
-        if let Some(event) = on_click {
-            action = action.merge(self.update(event));
+        let hover_changed = prev.hovered_area() != next.hovered_area();
+        let pressed_changed = prev.left_pressed() != next.left_pressed();
+        let dragging =
+            prev.left_pressed() && next.left_pressed() && prev.position() != next.position();
+
+        if pressed_changed
+            && !next.left_pressed()
+            && let Some(hovered_area) = next.hovered_area()
+        {
+            action = action.merge(self.on_pointer_click(hovered_area));
         }
+
+        if dragging && let Some(hovered_area) = next.hovered_area() {
+            action =
+                action.merge(self.on_pointer_drag(hovered_area, prev.position(), next.position()));
+        }
+
+        if hover_changed || pressed_changed {
+            action = action.merge(AppAction::Redraw);
+        }
+
         action
+    }
+
+    fn on_pointer_click(&mut self, widget_id: &WidgetId) -> AppAction {
+        let event = match widget_id {
+            WidgetId("help.close") => Event::OverlayInteraction(OverlayInteraction::Close),
+            WidgetId("delete.cancel") => Event::OverlayInteraction(OverlayInteraction::Close),
+            WidgetId("delete.confirm") => Event::OverlayInteraction(OverlayInteraction::Confirm),
+            WidgetId("rename.cancel") => Event::OverlayInteraction(OverlayInteraction::Close),
+            WidgetId("rename.confirm") => Event::OverlayInteraction(OverlayInteraction::Confirm),
+            WidgetId(_) => Event::None,
+        };
+
+        self.update(event)
+    }
+
+    fn on_pointer_drag(
+        &mut self,
+        widget_id: &WidgetId,
+        from: &Position,
+        to: &Position,
+    ) -> AppAction {
+        match widget_id {
+            WidgetId("image") => {
+                if let ImageView::Ready(image) | ImageView::Updating(image, _) = &self.image {
+                    let ctx = self.build_view_update_context(image);
+
+                    let dx = -i32::try_from(
+                        (i64::from(to.x) - i64::from(from.x)) * i64::from(self.font_size.w),
+                    )
+                    .unwrap_or(0);
+                    let dy = -i32::try_from(
+                        (i64::from(to.y) - i64::from(from.y)) * i64::from(self.font_size.h),
+                    )
+                    .unwrap_or(0);
+
+                    self.view_state.pan_by(dx, dy, &ctx);
+                    self.last_motion = None;
+                    self.update_images();
+
+                    return AppAction::Redraw;
+                };
+                AppAction::None
+            }
+            WidgetId(_) => AppAction::None,
+        }
     }
 
     fn on_viewer_interaction(&mut self, interaction: ViewerInteraction) -> AppAction {
@@ -317,7 +353,7 @@ impl AppState {
                 self.image_cache
                     .put(result.tag.clone(), shared_image.clone());
 
-                if let ImageView::Loading(ref tag) = self.image
+                if let ImageView::Loading(ref tag) | ImageView::Updating(_, ref tag) = self.image
                     && *tag == result.tag
                 {
                     self.image = ImageView::Ready(shared_image.clone());
@@ -379,7 +415,15 @@ impl AppState {
             None => {
                 self.image_loader
                     .request(&tag, Priority::Foreground, &path, &decode_mode);
-                self.image = ImageView::Loading(tag)
+
+                match &self.image {
+                    ImageView::Ready(image) | ImageView::Updating(image, _)
+                        if image.borrow().tag().path() == tag.path() =>
+                    {
+                        self.image = ImageView::Updating(image.clone(), tag);
+                    }
+                    _ => self.image = ImageView::Loading(tag),
+                }
             }
         };
 

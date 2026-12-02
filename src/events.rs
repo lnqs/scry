@@ -6,6 +6,8 @@ use crate::keybindings::{
 };
 use crate::overlay::Overlay;
 use crate::ui::{MouseArea, PointerState, UiState};
+use crate::view::ZoomDirection;
+use crossterm::event::KeyModifiers;
 use crossterm::event::{Event as TerminalEvent, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use tui_input::InputRequest;
 use tui_input::backend::crossterm::to_input_request;
@@ -40,7 +42,7 @@ impl Event {
                 Self::map_terminal_key_event(key_event, terminal_event, overlay)
             }
             TerminalEvent::Mouse(mouse_event) => {
-                Self::map_terminal_mouse_event(mouse_event, mouse_areas, pointer_state)
+                Self::map_terminal_mouse_event(mouse_event, mouse_areas, pointer_state, overlay)
             }
             TerminalEvent::Resize(..) => Event::TerminalResize,
             _ => Event::None,
@@ -78,6 +80,7 @@ impl Event {
         mouse_event: MouseEvent,
         mouse_areas: &[MouseArea],
         pointer_state: &PointerState,
+        overlay: &Overlay,
     ) -> Self {
         match mouse_event.kind {
             MouseEventKind::Down(..) | MouseEventKind::Up(..) => {
@@ -85,6 +88,9 @@ impl Event {
             }
             MouseEventKind::Moved | MouseEventKind::Drag(..) => {
                 Self::map_terminal_mouse_moved_event(mouse_event, mouse_areas, pointer_state)
+            }
+            MouseEventKind::ScrollUp | MouseEventKind::ScrollDown => {
+                Self::map_terminal_mouse_scroll_event(mouse_event, overlay)
             }
             _ => Event::None,
         }
@@ -123,14 +129,34 @@ impl Event {
             .find(|area| area.contains(&position))
             .map(|area| *area.id());
 
-        if *pointer_state.hovered_area() != hovered_area {
-            return Event::PointerState(PointerState::new(
-                position,
-                pointer_state.left_pressed(),
-                hovered_area,
-            ));
+        Event::PointerState(PointerState::new(
+            position,
+            pointer_state.left_pressed(),
+            hovered_area,
+        ))
+    }
+
+    fn map_terminal_mouse_scroll_event(mouse_event: MouseEvent, overlay: &Overlay) -> Self {
+        if !matches!(overlay, Overlay::None) {
+            return Event::None;
         }
 
-        Event::None
+        match mouse_event.kind {
+            MouseEventKind::ScrollUp => {
+                if mouse_event.modifiers.contains(KeyModifiers::CONTROL) {
+                    Event::ViewerInteraction(ViewerInteraction::Zoom(ZoomDirection::In))
+                } else {
+                    Event::ViewerInteraction(ViewerInteraction::Navigate(-1))
+                }
+            }
+            MouseEventKind::ScrollDown => {
+                if mouse_event.modifiers.contains(KeyModifiers::CONTROL) {
+                    Event::ViewerInteraction(ViewerInteraction::Zoom(ZoomDirection::Out))
+                } else {
+                    Event::ViewerInteraction(ViewerInteraction::Navigate(1))
+                }
+            }
+            _ => Event::None,
+        }
     }
 }

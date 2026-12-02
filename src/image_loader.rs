@@ -137,7 +137,7 @@ impl ImageLoader {
             tokio::task::spawn_blocking(move || {
                 let result = ImageLoadResult {
                     tag: job.tag.clone(),
-                    image: Image::new(&picker, &job.path, &job.decode_mode),
+                    image: Image::new(&picker, &job.path, &job.decode_mode, job.tag.clone()),
                 };
                 let _ = tx.send(result);
 

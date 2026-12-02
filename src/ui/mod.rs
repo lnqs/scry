@@ -150,7 +150,11 @@ pub fn render(app: &AppState, frame: &mut Frame<'_>) -> UiState {
     }
 
     match app.overlay() {
-        OverlayType::None => frame.render_widget(ImagePane::new(app.image()), layout.image),
+        OverlayType::None => {
+            let image_pane = ImagePane::new(app.image());
+            image_pane.register_mouse_area(&mut ui_state, layout.image);
+            frame.render_widget(image_pane, layout.image);
+        }
         OverlayType::Help => {
             let help_dialog = HelpDialog::new(*app.pointer_state());
             help_dialog.register_mouse_areas(&mut ui_state, layout.image);

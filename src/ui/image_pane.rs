@@ -1,4 +1,5 @@
 use crate::app::ImageView;
+use crate::ui::{MouseArea, UiState, WidgetId};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Rect};
 use ratatui::text::Line;
@@ -13,6 +14,11 @@ pub struct ImagePane<'a> {
 impl<'a> ImagePane<'a> {
     pub fn new(image: &'a ImageView) -> Self {
         Self { image }
+    }
+
+    pub fn register_mouse_area(&self, ui_state: &mut UiState, area: Rect) {
+        let mouse_area = MouseArea::new(WidgetId("image"), area.into());
+        ui_state.push_mouse_area(mouse_area);
     }
 
     fn render_centered_message<T: Into<Line<'a>>>(message: T, area: Rect, buf: &mut Buffer) {
@@ -30,7 +36,7 @@ impl Widget for ImagePane<'_> {
         match self.image {
             ImageView::Empty => Self::render_centered_message("No Image", area, buf),
             ImageView::Loading(_) => Self::render_centered_message("Loading...", area, buf),
-            ImageView::Ready(image) => {
+            ImageView::Ready(image) | ImageView::Updating(image, _) => {
                 let borrowed_image = image.borrow();
                 let protocol = borrowed_image.protocol();
                 let size = protocol.size();

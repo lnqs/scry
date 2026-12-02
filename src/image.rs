@@ -79,6 +79,10 @@ impl ImageTag {
             decode_mode: decode_mode.clone(),
         })
     }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
 }
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
@@ -96,6 +100,7 @@ pub enum DecodeMode {
 
 #[derive(Clone)]
 pub struct Image {
+    tag: ImageTag,
     dimensions: Size,
     memory_usage: usize,
     file_size: u64,
@@ -118,6 +123,7 @@ impl Image {
         picker: &Picker,
         source: &Path,
         decode_mode: &DecodeMode,
+        tag: ImageTag,
     ) -> Result<Self, ImageError> {
         let native_image = VipsImage::from_file(source)?;
         let dimensions = Size::new(native_image.width(), native_image.height());
@@ -132,6 +138,7 @@ impl Image {
             memory_usage,
             file_size: source.metadata()?.len(),
             protocol,
+            tag,
         })
     }
 
@@ -149,6 +156,10 @@ impl Image {
 
     pub fn protocol(&self) -> &Protocol {
         &self.protocol
+    }
+
+    pub fn tag(&self) -> &ImageTag {
+        &self.tag
     }
 
     fn decode(

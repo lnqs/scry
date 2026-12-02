@@ -122,6 +122,16 @@ impl ViewState {
         self.pan.y = self.pan.y.min(max_y);
     }
 
+    pub fn pan_by(&mut self, dx: i32, dy: i32, ctx: &ViewUpdateContext) {
+        let scaled = ctx.image_px.scaled(self.scale(ctx));
+        let max_px = ctx.max_px();
+        let max_x = scaled.w.saturating_sub(max_px.w);
+        let max_y = scaled.h.saturating_sub(max_px.h);
+
+        self.pan.x = self.pan.x.saturating_add_signed(dx).min(max_x);
+        self.pan.y = self.pan.y.saturating_add_signed(dy).min(max_y);
+    }
+
     pub fn preserve_manual_zoom(&self) -> bool {
         self.preserve_manual_zoom
     }
