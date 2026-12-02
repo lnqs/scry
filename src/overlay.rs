@@ -14,6 +14,7 @@ pub enum Overlay {
 
 #[derive(Debug, Clone, Copy)]
 pub enum ToastKind {
+    Info,
     Error,
 }
 

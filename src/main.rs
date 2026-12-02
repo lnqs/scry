@@ -1,5 +1,6 @@
 mod app;
 mod cli;
+mod clipboard;
 mod events;
 mod fs_watcher;
 mod gallery;
@@ -50,6 +51,9 @@ pub enum AppError {
 
     #[error(transparent)]
     Ui(#[from] crate::ui::UiError),
+
+    #[error(transparent)]
+    Clipboard(#[from] crate::clipboard::ClipboardError),
 
     // terminal.draw and EventStream use this.
     #[error(transparent)]

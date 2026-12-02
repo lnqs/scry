@@ -1,6 +1,8 @@
+use crate::AppError;
+use crate::clipboard::Clipboard;
 use crate::events::Event;
 use crate::fs_watcher::FilesystemEvent;
-use crate::gallery::{Gallery, GalleryError};
+use crate::gallery::Gallery;
 use crate::geometry::{Position, Size};
 use crate::image::{DecodeMode, ImageError, ImageTag};
 use crate::image_cache::{ImageCache, SharedImage};
@@ -59,14 +61,11 @@ pub struct AppState {
     last_motion: Option<Motion>,
     overlay: Overlay,
     toast: Option<Toast>,
+    clipboard: Clipboard,
 }
 
 impl AppState {
-    pub fn new(
-        image_loader: ImageLoader,
-        path: &Path,
-        font_size: Size,
-    ) -> Result<Self, GalleryError> {
+    pub fn new(image_loader: ImageLoader, path: &Path, font_size: Size) -> Result<Self, AppError> {
         Ok(Self {
             image_loader,
             gallery: Gallery::new(path)?,
@@ -79,6 +78,7 @@ impl AppState {
             last_motion: None,
             overlay: Overlay::None,
             toast: None,
+            clipboard: Clipboard::new()?,
         })
     }
 
@@ -282,6 +282,34 @@ impl AppState {
                 }
                 None => AppAction::None,
             },
+            ViewerInteraction::CopyPath => {
+                if let Some(path) = self.gallery.current() {
+                    self.toast = match self.clipboard.copy_path(path) {
+                        Ok(()) => Some(Toast::new(ToastKind::Info, "Path copied")),
+                        Err(error) => Some(Toast::new(
+                            ToastKind::Error,
+                            &format!("Failed to copy path: {}", error),
+                        )),
+                    };
+                    return AppAction::Redraw;
+                }
+
+                AppAction::None
+            }
+            ViewerInteraction::CopyPixels => {
+                if let Some(path) = self.gallery.current() {
+                    self.toast = match self.clipboard.copy_image(path) {
+                        Ok(()) => Some(Toast::new(ToastKind::Info, "Image copied")),
+                        Err(error) => Some(Toast::new(
+                            ToastKind::Error,
+                            &format!("Failed to copy image: {}", error),
+                        )),
+                    };
+                    return AppAction::Redraw;
+                }
+
+                AppAction::None
+            }
         }
     }
 

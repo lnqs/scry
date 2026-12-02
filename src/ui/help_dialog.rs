@@ -34,7 +34,7 @@ impl HelpDialog {
     }
 
     fn overlay_area(area: Rect) -> Rect {
-        Overlay::centered_area(area, Size::new(80, 20))
+        Overlay::centered_area(area, Size::new(80, 25))
     }
 }
 

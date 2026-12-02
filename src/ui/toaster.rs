@@ -18,6 +18,7 @@ impl<'a> Toaster<'a> {
 impl Widget for Toaster<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let (fg, bg, modifier) = match self.toast.kind() {
+            ToastKind::Info => (Color::Black, Color::White, Modifier::BOLD),
             ToastKind::Error => (Color::Black, Color::Red, Modifier::BOLD),
         };
 
