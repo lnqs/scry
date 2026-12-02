@@ -1,6 +1,7 @@
 use crate::ui::button::{Button, ButtonStyle};
 use crate::ui::overlay::Overlay;
 use crate::ui::text_input::TextInput;
+use crate::ui::theme::Theme;
 use crate::ui::{PointerState, UiState, WidgetId};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Position, Rect, Size};
@@ -9,13 +10,15 @@ use tui_input::Input;
 
 #[derive(Debug)]
 pub struct RenameDialog<'a> {
+    theme: Theme,
     pointer_state: PointerState,
     input: &'a Input,
 }
 
 impl<'a> RenameDialog<'a> {
-    pub fn new(input: &'a Input, pointer_state: PointerState) -> Self {
+    pub fn new(theme: Theme, input: &'a Input, pointer_state: PointerState) -> Self {
         Self {
+            theme,
             pointer_state,
             input,
         }
@@ -32,7 +35,7 @@ impl<'a> RenameDialog<'a> {
 
     pub fn cursor_position(&self, area: Rect) -> Position {
         let overlay_area = Self::overlay_area(area);
-        let overlay = Overlay::new();
+        let overlay = Overlay::new(self.theme);
         let inner = overlay.inner(overlay_area);
         let centered = inner.centered(Constraint::Percentage(100), Constraint::Length(3));
         TextInput::cursor_position(self.input, centered)
@@ -40,6 +43,7 @@ impl<'a> RenameDialog<'a> {
 
     fn cancel_button(&self) -> Button<'static> {
         Button::new(
+            self.theme,
             WidgetId("rename.cancel"),
             "Cancel",
             ButtonStyle::Default,
@@ -49,6 +53,7 @@ impl<'a> RenameDialog<'a> {
 
     fn confirm_button(&self) -> Button<'static> {
         Button::new(
+            self.theme,
             WidgetId("rename.confirm"),
             "Confirm",
             ButtonStyle::Primary,
@@ -64,10 +69,10 @@ impl<'a> RenameDialog<'a> {
 impl Widget for RenameDialog<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let overlay_area = Self::overlay_area(area);
-        let overlay = Overlay::new().title("Rename");
+        let overlay = Overlay::new(self.theme).title("Rename");
         let inner = overlay.inner(overlay_area);
 
-        let text_input = TextInput::new(self.input);
+        let text_input = TextInput::new(self.theme, self.input);
         let centered = inner.centered(Constraint::Percentage(100), Constraint::Length(3));
 
         let action_areas = Overlay::action_areas(overlay_area, 2);

@@ -1,4 +1,5 @@
 use crate::app::ImageView;
+use crate::ui::theme::Theme;
 use crate::ui::{MouseArea, UiState, WidgetId};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Rect};
@@ -8,12 +9,13 @@ use ratatui_image::Image;
 
 #[derive(Debug)]
 pub struct ImagePane<'a> {
+    theme: Theme,
     image: &'a ImageView,
 }
 
 impl<'a> ImagePane<'a> {
-    pub fn new(image: &'a ImageView) -> Self {
-        Self { image }
+    pub fn new(theme: Theme, image: &'a ImageView) -> Self {
+        Self { theme, image }
     }
 
     pub fn register_mouse_area(&self, ui_state: &mut UiState, area: Rect) {
@@ -21,8 +23,8 @@ impl<'a> ImagePane<'a> {
         ui_state.push_mouse_area(mouse_area);
     }
 
-    fn render_centered_message<T: Into<Line<'a>>>(message: T, area: Rect, buf: &mut Buffer) {
-        let line = message.into();
+    fn render_centered_message<T: Into<Line<'a>>>(&self, message: T, area: Rect, buf: &mut Buffer) {
+        let line = message.into().style(self.theme.image_message_style);
         let centered = area.centered(
             Constraint::Length(u16::try_from(line.width()).unwrap_or(u16::MAX)),
             Constraint::Length(1),
@@ -34,8 +36,8 @@ impl<'a> ImagePane<'a> {
 impl Widget for ImagePane<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         match self.image {
-            ImageView::Empty => Self::render_centered_message("No Image", area, buf),
-            ImageView::Loading(_) => Self::render_centered_message("Loading...", area, buf),
+            ImageView::Empty => self.render_centered_message("No Image", area, buf),
+            ImageView::Loading(_) => self.render_centered_message("Loading...", area, buf),
             ImageView::Ready(image) | ImageView::Updating(image, _) => {
                 let borrowed_image = image.borrow();
                 let protocol = borrowed_image.protocol();
@@ -51,7 +53,7 @@ impl Widget for ImagePane<'_> {
                 );
             }
             ImageView::Failed(error) => {
-                Self::render_centered_message(error.user_message(), area, buf)
+                self.render_centered_message(error.user_message(), area, buf)
             }
         };
     }

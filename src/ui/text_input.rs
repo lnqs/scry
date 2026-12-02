@@ -1,17 +1,19 @@
+use crate::ui::theme::Theme;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Color, Style};
-use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph, Widget};
+use ratatui::widgets::{Block, Borders, Clear, Paragraph, Widget};
 use tui_input::Input;
 
 #[derive(Debug)]
 pub struct TextInput<'a> {
+    theme: Theme,
     input: &'a Input,
 }
 
 impl<'a> TextInput<'a> {
-    pub fn new(input: &'a Input) -> Self {
-        Self { input }
+    pub fn new(theme: Theme, input: &'a Input) -> Self {
+        Self { theme, input }
     }
 
     pub fn cursor_position(input: &Input, area: Rect) -> Position {
@@ -33,10 +35,14 @@ impl<'a> TextInput<'a> {
 impl Widget for TextInput<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let block = Block::default()
-            .style(Style::default().fg(Color::Black).bg(Color::Gray).bold())
-            .border_type(BorderType::QuadrantInside)
+            .style(self.theme.input_style)
+            .border_type(self.theme.input_border)
             .borders(Borders::ALL)
-            .border_style(Style::default().fg(Color::Gray).bg(Color::Reset));
+            .border_style(
+                Style::default()
+                    .fg(self.theme.input_style.bg.unwrap_or(Color::Reset))
+                    .bg(self.theme.overlay_style.bg.unwrap_or(Color::Reset)),
+            );
 
         let inner = block.inner(area);
         let scroll = Self::scroll(self.input, area);

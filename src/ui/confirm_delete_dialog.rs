@@ -1,5 +1,6 @@
 use crate::ui::button::{Button, ButtonStyle};
 use crate::ui::overlay::Overlay;
+use crate::ui::theme::Theme;
 use crate::ui::{PointerState, UiState, WidgetId};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Alignment, Constraint, Rect, Size};
@@ -11,13 +12,15 @@ use std::path::Path;
 
 #[derive(Debug)]
 pub struct ConfirmDeleteDialog<'a> {
+    theme: Theme,
     pointer_state: PointerState,
     path: &'a Path,
 }
 
 impl<'a> ConfirmDeleteDialog<'a> {
-    pub fn new(path: &'a Path, pointer_state: PointerState) -> Self {
+    pub fn new(theme: Theme, path: &'a Path, pointer_state: PointerState) -> Self {
         Self {
+            theme,
             pointer_state,
             path,
         }
@@ -34,6 +37,7 @@ impl<'a> ConfirmDeleteDialog<'a> {
 
     fn cancel_button(&self) -> Button<'static> {
         Button::new(
+            self.theme,
             WidgetId("delete.cancel"),
             "Cancel",
             ButtonStyle::Default,
@@ -43,6 +47,7 @@ impl<'a> ConfirmDeleteDialog<'a> {
 
     fn confirm_button(&self) -> Button<'static> {
         Button::new(
+            self.theme,
             WidgetId("delete.confirm"),
             "Confirm",
             ButtonStyle::Primary,
@@ -58,7 +63,7 @@ impl<'a> ConfirmDeleteDialog<'a> {
 impl Widget for ConfirmDeleteDialog<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let overlay_area = Self::overlay_area(area);
-        let overlay = Overlay::new().title("Delete");
+        let overlay = Overlay::new(self.theme).title("Delete");
         let inner = overlay.inner(overlay_area);
 
         let text = vec![Line::from(vec![

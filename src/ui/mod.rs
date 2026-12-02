@@ -1,4 +1,5 @@
 mod button;
+mod checker_block;
 mod confirm_delete_dialog;
 mod help_dialog;
 mod image_pane;
@@ -6,16 +7,19 @@ mod overlay;
 mod rename_dialog;
 mod status_bar;
 mod text_input;
+mod theme;
 mod toaster;
 
 use crate::app::AppState;
 use crate::geometry::{Position, Rect, Size};
 use crate::overlay::Overlay as OverlayType;
+use crate::ui::checker_block::CheckerBlock;
 use crate::ui::confirm_delete_dialog::ConfirmDeleteDialog;
 use crate::ui::help_dialog::HelpDialog;
 use crate::ui::image_pane::ImagePane;
 use crate::ui::rename_dialog::RenameDialog;
 use crate::ui::status_bar::StatusBar;
+use crate::ui::theme::Theme;
 use crate::ui::toaster::Toaster;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect as RatatuiRect, Size as RatatuiSize};
@@ -130,6 +134,7 @@ fn calculate_root_layout(area: RatatuiRect, toast_visible: bool) -> AppLayout {
 }
 
 pub fn render(app: &AppState, frame: &mut Frame<'_>) -> UiState {
+    let theme = Theme::new();
     let layout = calculate_root_layout(frame.area(), app.toast().is_some());
 
     let mut ui_state = UiState {
@@ -137,36 +142,44 @@ pub fn render(app: &AppState, frame: &mut Frame<'_>) -> UiState {
         mouse_areas: Vec::new(),
     };
 
-    let status_bar = StatusBar::new()
-        .file(app.gallery().current())
-        .image(app.image())
-        .view_state(app.view_state())
-        .position(app.gallery().index(), app.gallery().len());
+    let dialog_open = !matches!(app.overlay(), OverlayType::None);
+
+    let checker_block = CheckerBlock::new(theme);
+    frame.render_widget(checker_block, layout.image);
+
+    let status_bar = StatusBar::new(
+        theme,
+        dialog_open,
+        app.gallery().current(),
+        app.image(),
+        app.view_state(),
+        (app.gallery().index(), app.gallery().len()),
+    );
     frame.render_widget(status_bar, layout.status_bar);
 
     if let Some(toast) = app.toast() {
-        let toaster = Toaster::new(toast);
+        let toaster = Toaster::new(theme, toast);
         frame.render_widget(toaster, layout.toaster);
     }
 
     match app.overlay() {
         OverlayType::None => {
-            let image_pane = ImagePane::new(app.image());
+            let image_pane = ImagePane::new(theme, app.image());
             image_pane.register_mouse_area(&mut ui_state, layout.image);
             frame.render_widget(image_pane, layout.image);
         }
         OverlayType::Help => {
-            let help_dialog = HelpDialog::new(*app.pointer_state());
+            let help_dialog = HelpDialog::new(theme, *app.pointer_state());
             help_dialog.register_mouse_areas(&mut ui_state, layout.image);
             frame.render_widget(help_dialog, layout.image);
         }
         OverlayType::Delete(path) => {
-            let confirm_dialog = ConfirmDeleteDialog::new(path, *app.pointer_state());
+            let confirm_dialog = ConfirmDeleteDialog::new(theme, path, *app.pointer_state());
             confirm_dialog.register_mouse_areas(&mut ui_state, layout.image);
             frame.render_widget(confirm_dialog, layout.image);
         }
         OverlayType::Rename(_, input) => {
-            let rename_dialog = RenameDialog::new(input, *app.pointer_state());
+            let rename_dialog = RenameDialog::new(theme, input, *app.pointer_state());
             rename_dialog.register_mouse_areas(&mut ui_state, layout.image);
             frame.set_cursor_position(rename_dialog.cursor_position(layout.image));
             frame.render_widget(rename_dialog, layout.image);

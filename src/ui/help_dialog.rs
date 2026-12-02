@@ -1,6 +1,7 @@
 use crate::keybindings::help_entries;
 use crate::ui::button::{Button, ButtonStyle};
 use crate::ui::overlay::Overlay;
+use crate::ui::theme::Theme;
 use crate::ui::{PointerState, UiState, WidgetId};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Rect, Size};
@@ -9,12 +10,16 @@ use ratatui::widgets::{Cell, Row, Table};
 
 #[derive(Debug)]
 pub struct HelpDialog {
+    theme: Theme,
     pointer_state: PointerState,
 }
 
 impl HelpDialog {
-    pub fn new(pointer_state: PointerState) -> Self {
-        Self { pointer_state }
+    pub fn new(theme: Theme, pointer_state: PointerState) -> Self {
+        Self {
+            theme,
+            pointer_state,
+        }
     }
 
     pub fn register_mouse_areas(&self, ui_state: &mut UiState, area: Rect) {
@@ -26,6 +31,7 @@ impl HelpDialog {
 
     fn close_button(&self) -> Button<'static> {
         Button::new(
+            self.theme,
             WidgetId("help.close"),
             "Close",
             ButtonStyle::Primary,
@@ -41,7 +47,7 @@ impl HelpDialog {
 impl Widget for HelpDialog {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let overlay_area = Self::overlay_area(area);
-        let overlay = Overlay::new().title("Help");
+        let overlay = Overlay::new(self.theme).title("Help");
         let inner = overlay.inner(overlay_area);
 
         let rows = help_entries().map(|(keys, help)| Row::new([Cell::new(keys), Cell::new(help)]));

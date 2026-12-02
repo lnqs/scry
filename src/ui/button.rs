@@ -1,9 +1,10 @@
+use crate::ui::theme::Theme;
 use crate::ui::{MouseArea, PointerState, UiState, WidgetId};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Rect};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::{Color, Style};
 use ratatui::text::Line;
-use ratatui::widgets::{Block, BorderType, Borders, Clear, Widget};
+use ratatui::widgets::{Block, Borders, Clear, Widget};
 
 #[derive(Debug, Copy, Clone)]
 pub enum ButtonStyle {
@@ -20,6 +21,7 @@ enum ButtonState {
 
 #[derive(Debug)]
 pub struct Button<'a> {
+    theme: Theme,
     id: WidgetId,
     label: Line<'a>,
     style: ButtonStyle,
@@ -28,12 +30,14 @@ pub struct Button<'a> {
 
 impl<'a> Button<'a> {
     pub fn new<T: Into<Line<'a>>>(
+        theme: Theme,
         id: WidgetId,
         label: T,
         style: ButtonStyle,
         pointer_state: PointerState,
     ) -> Self {
         Self {
+            theme,
             id,
             label: label.into(),
             style,
@@ -63,24 +67,26 @@ impl<'a> Button<'a> {
 
 impl Widget for Button<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        let (fg, bg, modifier) = match self.style {
-            ButtonStyle::Default => match self.state() {
-                ButtonState::Idle => (Color::Black, Color::Gray, Modifier::BOLD),
-                ButtonState::Hovered => (Color::Black, Color::White, Modifier::BOLD),
-                ButtonState::Active => (Color::White, Color::DarkGray, Modifier::BOLD),
-            },
-            ButtonStyle::Primary => match self.state() {
-                ButtonState::Idle => (Color::Black, Color::Cyan, Modifier::BOLD),
-                ButtonState::Hovered => (Color::Black, Color::LightCyan, Modifier::BOLD),
-                ButtonState::Active => (Color::White, Color::Blue, Modifier::BOLD),
-            },
+        let theme = match self.style {
+            ButtonStyle::Default => self.theme.default_button,
+            ButtonStyle::Primary => self.theme.primary_button,
+        };
+
+        let style = match self.state() {
+            ButtonState::Idle => theme.idle,
+            ButtonState::Hovered => theme.hovered,
+            ButtonState::Active => theme.active,
         };
 
         let block = Block::default()
-            .style(Style::default().fg(fg).bg(bg).add_modifier(modifier))
-            .border_type(BorderType::QuadrantInside)
+            .style(style)
+            .border_type(self.theme.button_border)
             .borders(Borders::ALL)
-            .border_style(Style::default().fg(bg).bg(Color::Reset));
+            .border_style(
+                Style::default()
+                    .fg(style.bg.unwrap_or(Color::Reset))
+                    .bg(self.theme.overlay_style.bg.unwrap_or(Color::Reset)),
+            );
 
         let inner = block.inner(area);
         let mut centered = inner.centered(

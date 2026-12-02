@@ -1,19 +1,22 @@
+use crate::ui::theme::Theme;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect, Size};
 use ratatui::text::Line;
-use ratatui::widgets::{Block, BorderType, Borders, Clear, Padding, Widget};
+use ratatui::widgets::{Block, Borders, Clear, Padding, Widget};
 use std::rc::Rc;
 
 static PADDING: Padding = Padding::new(2, 2, 1, 0);
 
 #[derive(Debug)]
 pub struct Overlay<'a> {
+    theme: Theme,
     title: Line<'a>,
 }
 
 impl<'a> Overlay<'a> {
-    pub fn new() -> Self {
+    pub fn new(theme: Theme) -> Self {
         Self {
+            theme,
             title: Line::default(),
         }
     }
@@ -21,6 +24,7 @@ impl<'a> Overlay<'a> {
     pub fn title<T: Into<Line<'a>>>(self, title: T) -> Self {
         Self {
             title: title.into(),
+            ..self
         }
     }
 
@@ -65,7 +69,8 @@ impl Widget for Overlay<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let block = Block::default()
             .title(self.title)
-            .border_type(BorderType::Rounded)
+            .style(self.theme.overlay_style)
+            .border_type(self.theme.overlay_border)
             .borders(Borders::ALL);
 
         Clear.render(area, buf);

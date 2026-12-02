@@ -1,8 +1,9 @@
 use crate::app::ImageView;
+use crate::ui::theme::Theme;
 use crate::view::{ViewState, ZoomMode};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::{Color, Modifier, Style};
+use ratatui::style::Style;
 use ratatui::text::Line;
 use ratatui::widgets::{Block, Widget};
 use std::borrow::Cow;
@@ -10,126 +11,121 @@ use std::path::Path;
 
 #[derive(Debug)]
 pub struct StatusBar<'a> {
-    file: Option<Cow<'a, str>>,
-    image: Option<&'a ImageView>,
-    view_state: Option<&'a ViewState>,
-    position: Option<(usize, usize)>,
+    theme: Theme,
+    dim: bool,
+    path: Option<&'a Path>,
+    image: &'a ImageView,
+    view_state: &'a ViewState,
+    position: (usize, usize),
 }
 
 impl<'a> StatusBar<'a> {
-    pub fn new() -> Self {
+    pub fn new(
+        theme: Theme,
+        dim: bool,
+        path: Option<&'a Path>,
+        image: &'a ImageView,
+        view_state: &'a ViewState,
+        position: (usize, usize),
+    ) -> Self {
         Self {
-            file: None,
-            image: None,
-            view_state: None,
-            position: None,
+            theme,
+            dim,
+            path,
+            image,
+            view_state,
+            position,
         }
     }
 
-    pub fn file(mut self, path: Option<&'a Path>) -> Self {
-        if let Some(path) = path {
-            self.file = path.file_name().map(|f| f.to_string_lossy());
-        };
-
-        self
+    fn zoom(&self) -> Cow<'_, str> {
+        match self.view_state.zoom() {
+            ZoomMode::Fit => Cow::Borrowed("fit"),
+            ZoomMode::Original => Cow::Borrowed("original"),
+            ZoomMode::Manual(zoom) => {
+                let mut zoom = format!("{}%", zoom);
+                if self.view_state.preserve_manual_zoom() {
+                    zoom = format!("{} [keep]", zoom);
+                }
+                Cow::Owned(zoom)
+            }
+        }
     }
 
-    pub fn image(mut self, image: &'a ImageView) -> Self {
-        self.image = Some(image);
-        self
+    pub fn file(&self) -> Cow<'_, str> {
+        self.path
+            .and_then(|path| path.file_name())
+            .map(|filename| filename.to_string_lossy())
+            .unwrap_or_else(|| Cow::Borrowed("unknown"))
     }
 
-    pub fn view_state(mut self, view_state: &'a ViewState) -> Self {
-        self.view_state = Some(view_state);
-        self
-    }
-
-    pub fn position(mut self, index: usize, total: usize) -> Self {
-        self.position = Some((index, total));
-        self
-    }
-
-    fn render_filename(&self, area: Rect, buf: &mut Buffer) {
-        let file = match self.file {
-            Some(ref file) => file,
-            None => "[unknown]",
-        };
-
-        let line = Line::raw(file);
-        line.render(area, buf);
-    }
-
-    fn render_metadata(&self, area: Rect, buf: &mut Buffer) {
-        if let Some(image) = self.image
-            && let ImageView::Ready(image) = image
-        {
-            let layout = Layout::horizontal([Constraint::Fill(1), Constraint::Fill(1)]).split(area);
+    pub fn dimensions(&self) -> Cow<'_, str> {
+        if let ImageView::Ready(image) | ImageView::Updating(image, _) = self.image {
             let borrowed_image = image.borrow();
             let dimensions = borrowed_image.dimensions();
-            let image_size = Line::raw(format!("{dimensions} px"));
-            image_size.render(layout[0], buf);
+            return Cow::Owned(format!("{dimensions} px"));
+        };
 
-            let file_size = Line::raw(humansize::format_size(
+        Cow::Borrowed("")
+    }
+
+    pub fn size(&self) -> Cow<'_, str> {
+        if let ImageView::Ready(image) | ImageView::Updating(image, _) = self.image {
+            let borrowed_image = image.borrow();
+            return Cow::Owned(humansize::format_size(
                 borrowed_image.file_size(),
                 humansize::BINARY,
             ));
-            file_size.render(layout[1], buf);
         };
+
+        Cow::Borrowed("")
     }
 
-    fn render_view_info(&self, area: Rect, buf: &mut Buffer) {
-        if let Some(view_state) = self.view_state {
-            let zoom = match view_state.zoom() {
-                ZoomMode::Fit => Cow::Borrowed("fit"),
-                ZoomMode::Original => Cow::Borrowed("original"),
-                ZoomMode::Manual(zoom) => {
-                    let mut zoom = format!("{}%", zoom);
-                    if view_state.preserve_manual_zoom() {
-                        zoom = format!("{} [keep]", zoom);
-                    }
-                    Cow::Owned(zoom)
-                }
-            };
-
-            let line = Line::raw(zoom);
-            line.render(area, buf);
-        };
+    fn position(&self) -> Cow<'_, str> {
+        let (index, total) = self.position;
+        if total > 0 {
+            Cow::Owned(format!("{}/{}", index + 1, total))
+        } else {
+            Cow::Borrowed("[none]")
+        }
     }
 
-    fn render_position(&self, area: Rect, buf: &mut Buffer) {
-        if let Some((index, total)) = self.position {
-            let position = if total > 0 {
-                Cow::Owned(format!("{}/{}", index + 1, total))
-            } else {
-                Cow::Borrowed("[none]")
-            };
-            let line = Line::raw(position);
-            line.render(area, buf);
-        };
+    fn fill_segment(&self, area: Rect, text: &str, style: Style, buf: &mut Buffer) {
+        let style = if self.dim { style.dim() } else { style };
+
+        let block = Block::default().style(style);
+        let line = Line::raw(text);
+
+        block.render(area, buf);
+        line.render(area, buf);
+    }
+
+    fn segment_width(text: &str) -> u16 {
+        u16::try_from(text.chars().count()).unwrap_or(u16::MAX)
     }
 }
 
 impl Widget for StatusBar<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        let block = Block::default().style(
-            Style::default()
-                .add_modifier(Modifier::BOLD)
-                .fg(Color::Black)
-                .bg(Color::Gray),
-        );
-        block.render(area, buf);
+        let mode = format!(" {} ", self.zoom().to_uppercase());
+        let file = format!(" {} ", self.file());
+        let dimensions = format!(" {} ", self.dimensions());
+        let size = format!(" {} ", self.size());
+        let position = format!(" {} ", self.position());
 
         let layout = Layout::horizontal([
+            Constraint::Length(Self::segment_width(&mode)),
             Constraint::Min(1),
-            Constraint::Length(28),
-            Constraint::Length(28),
-            Constraint::Length(8),
+            Constraint::Length(Self::segment_width(&dimensions)),
+            Constraint::Length(Self::segment_width(&size)),
+            Constraint::Length(Self::segment_width(&position)),
         ])
         .split(area);
 
-        self.render_filename(layout[0], buf);
-        self.render_metadata(layout[1], buf);
-        self.render_view_info(layout[2], buf);
-        self.render_position(layout[3], buf);
+        self.fill_segment(layout[0], &mode, self.theme.status_accent_style, buf);
+        self.fill_segment(layout[1], &file, self.theme.status_style, buf);
+        self.fill_segment(layout[2], &dimensions, self.theme.status_dim_style, buf);
+        self.fill_segment(layout[3], &size, self.theme.status_dim_style, buf);
+        self.fill_segment(layout[4], &position, self.theme.status_accent_style, buf);
     }
 }
