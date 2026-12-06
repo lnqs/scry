@@ -15,6 +15,10 @@ impl<'a> Toaster<'a> {
     pub fn new(theme: Theme, toast: &'a Toast) -> Self {
         Self { theme, toast }
     }
+
+    pub fn toast(&self) -> &Toast {
+        self.toast
+    }
 }
 
 impl Widget for Toaster<'_> {

@@ -6,6 +6,8 @@ use ratatui::layout::{Constraint, Rect};
 use ratatui::text::Line;
 use ratatui::widgets::Widget;
 use ratatui_image::Image;
+use std::sync::OnceLock;
+use std::time::Instant;
 
 #[derive(Debug)]
 pub struct ImagePane<'a> {
@@ -31,13 +33,25 @@ impl<'a> ImagePane<'a> {
         );
         line.render(centered, buf);
     }
+
+    fn loading_spinner() -> char {
+        static CLOCK: OnceLock<Instant> = OnceLock::new();
+        const FRAMES: &[char] = &['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+
+        let ms = CLOCK.get_or_init(Instant::now).elapsed().as_millis();
+        FRAMES[(ms / 75) as usize % FRAMES.len()]
+    }
 }
 
 impl Widget for ImagePane<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         match self.image {
             ImageView::Empty => self.render_centered_message("No Image", area, buf),
-            ImageView::Loading(_) => self.render_centered_message("Loading...", area, buf),
+            ImageView::Loading(_) => self.render_centered_message(
+                format!("{} Loading...", Self::loading_spinner()),
+                area,
+                buf,
+            ),
             ImageView::Ready(image) | ImageView::Updating(image, _) => {
                 let borrowed_image = image.borrow();
                 let protocol = borrowed_image.protocol();

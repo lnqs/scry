@@ -23,6 +23,7 @@ pub enum Event {
     ImageLoaded(ImageLoadResult),
     FilesystemChange(FilesystemEvent),
     ToastExpired,
+    Tick,
     None,
 }
 
@@ -33,7 +34,7 @@ impl Event {
 
     pub fn from_terminal(
         terminal_event: TerminalEvent,
-        overlay: &Overlay,
+        overlay: &Option<Overlay>,
         mouse_areas: &[MouseArea],
         pointer_state: &PointerState,
     ) -> Self {
@@ -60,17 +61,17 @@ impl Event {
     fn map_terminal_key_event(
         key_event: KeyEvent,
         raw_event: TerminalEvent,
-        overlay: &Overlay,
+        overlay: &Option<Overlay>,
     ) -> Self {
         if !key_event.is_press() {
             return Event::None;
         }
 
         match overlay {
-            Overlay::None => viewer_interaction(key_event.code, key_event.modifiers)
-                .map(Event::ViewerInteraction),
-            _ => modal_interaction(key_event.code, key_event.modifiers)
+            Some(_) => modal_interaction(key_event.code, key_event.modifiers)
                 .map(Event::OverlayInteraction),
+            _ => viewer_interaction(key_event.code, key_event.modifiers)
+                .map(Event::ViewerInteraction),
         }
         .or_else(|| to_input_request(&raw_event).map(Event::InputRequest))
         .unwrap_or(Event::None)
@@ -80,7 +81,7 @@ impl Event {
         mouse_event: MouseEvent,
         mouse_areas: &[MouseArea],
         pointer_state: &PointerState,
-        overlay: &Overlay,
+        overlay: &Option<Overlay>,
     ) -> Self {
         match mouse_event.kind {
             MouseEventKind::Down(..) | MouseEventKind::Up(..) => {
@@ -136,8 +137,8 @@ impl Event {
         ))
     }
 
-    fn map_terminal_mouse_scroll_event(mouse_event: MouseEvent, overlay: &Overlay) -> Self {
-        if !matches!(overlay, Overlay::None) {
+    fn map_terminal_mouse_scroll_event(mouse_event: MouseEvent, overlay: &Option<Overlay>) -> Self {
+        if overlay.is_some() {
             return Event::None;
         }
 

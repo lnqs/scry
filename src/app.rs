@@ -8,7 +8,8 @@ use crate::image::{DecodeMode, ImageError, ImageTag};
 use crate::image_cache::{ImageCache, SharedImage};
 use crate::image_loader::{ImageLoadResult, ImageLoader, Priority};
 use crate::keybindings::{OverlayInteraction, ViewerInteraction};
-use crate::overlay::{Overlay, Toast, ToastKind};
+use crate::overlay::{Overlay, OverlayKind, OverlayPhase, Toast, ToastKind};
+use crate::ui::effects::Effects;
 use crate::ui::{PointerState, UiState, WidgetId};
 use crate::view::{DecodeModeContext, PanDirection, ViewState, ViewUpdateContext, ZoomDirection};
 use std::cell::RefCell;
@@ -42,6 +43,12 @@ pub enum ImageView {
     Failed(ImageError),
 }
 
+impl ImageView {
+    pub fn is_loading(&self) -> bool {
+        matches!(self, ImageView::Loading(..))
+    }
+}
+
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 enum Motion {
     Navigate(isize),
@@ -59,9 +66,10 @@ pub struct AppState {
     pointer_state: PointerState,
     font_size: Size,
     last_motion: Option<Motion>,
-    overlay: Overlay,
+    overlay: Option<Overlay>,
     toast: Option<Toast>,
     clipboard: Clipboard,
+    effects: Effects,
 }
 
 impl AppState {
@@ -76,9 +84,10 @@ impl AppState {
             pointer_state: PointerState::default(),
             font_size,
             last_motion: None,
-            overlay: Overlay::None,
+            overlay: None,
             toast: None,
             clipboard: Clipboard::new()?,
+            effects: Effects::new(),
         })
     }
 
@@ -98,7 +107,7 @@ impl AppState {
         &self.view_state
     }
 
-    pub fn overlay(&self) -> &Overlay {
+    pub fn overlay(&self) -> &Option<Overlay> {
         &self.overlay
     }
 
@@ -114,6 +123,34 @@ impl AppState {
         &self.pointer_state
     }
 
+    pub fn effects(&self) -> &Effects {
+        &self.effects
+    }
+
+    pub fn effects_mut(&mut self) -> &mut Effects {
+        &mut self.effects
+    }
+
+    pub fn advance_toast_phase(&mut self) {
+        if let Some(toast) = self.toast.as_mut() {
+            match toast.phase() {
+                OverlayPhase::Opening => toast.update_phase(OverlayPhase::Open),
+                OverlayPhase::Open => toast.update_phase(OverlayPhase::Closing),
+                OverlayPhase::Closing => self.toast = None,
+            }
+        }
+    }
+
+    pub fn advance_overlay_phase(&mut self) {
+        if let Some(overlay) = self.overlay.as_mut() {
+            match overlay.phase() {
+                OverlayPhase::Opening => overlay.update_phase(OverlayPhase::Open),
+                OverlayPhase::Open => overlay.update_phase(OverlayPhase::Closing),
+                OverlayPhase::Closing => self.overlay = None,
+            }
+        }
+    }
+
     pub fn update(&mut self, event: Event) -> AppAction {
         match event {
             Event::UiState(ui_state) => self.on_ui_state_update(ui_state),
@@ -125,6 +162,7 @@ impl AppState {
             Event::ImageLoaded(result) => self.on_image_loaded(result),
             Event::FilesystemChange(event) => self.on_filesystem_change(event),
             Event::ToastExpired => self.on_toast_expired(),
+            Event::Tick => self.on_tick(),
             Event::None => AppAction::None,
         }
     }
@@ -135,7 +173,7 @@ impl AppState {
 
         self.ui_state = ui_state;
 
-        if image_area_cells_changed {
+        if image_area_cells_changed || self.ui_state.redraw_required() {
             self.update_images();
             return AppAction::Redraw;
         }
@@ -262,22 +300,22 @@ impl AppState {
                 AppAction::None
             }
             ViewerInteraction::Help => {
-                self.overlay = Overlay::Help;
+                self.overlay = Some(Overlay::new(OverlayKind::Help));
                 AppAction::Redraw
             }
             ViewerInteraction::Delete => match self.gallery.current() {
                 Some(path) => {
-                    self.overlay = Overlay::Delete(path.to_path_buf());
+                    self.overlay = Some(Overlay::new(OverlayKind::Delete(path.to_path_buf())));
                     AppAction::Redraw
                 }
                 None => AppAction::None,
             },
             ViewerInteraction::Rename => match self.gallery.current() {
                 Some(path) => {
-                    self.overlay = Overlay::Rename(
+                    self.overlay = Some(Overlay::new(OverlayKind::Rename(
                         path.to_path_buf(),
                         Input::new(path.to_string_lossy().to_string()),
-                    );
+                    )));
                     AppAction::Redraw
                 }
                 None => AppAction::None,
@@ -314,59 +352,74 @@ impl AppState {
     }
 
     fn on_overlay_interaction(&mut self, interaction: OverlayInteraction) -> AppAction {
-        match (&self.overlay, interaction) {
-            (_, OverlayInteraction::Close) => {
-                self.overlay = Overlay::None;
-                AppAction::Redraw
-            }
-            (Overlay::Help, OverlayInteraction::Confirm) => {
-                self.overlay = Overlay::None;
-                AppAction::Redraw
-            }
-            (Overlay::Delete(path), OverlayInteraction::Confirm) => {
-                match fs::remove_file(path) {
-                    Ok(()) => self.gallery.update(vec![path.to_owned()]),
-                    Err(error) => {
-                        self.toast = Some(Toast::new(
-                            ToastKind::Error,
-                            &format!("Failed to delete `{}`: {}", path.to_string_lossy(), error),
-                        ))
-                    }
+        if let Some(overlay) = self.overlay.as_mut() {
+            match (overlay.kind(), interaction) {
+                (_, OverlayInteraction::Close) => {
+                    overlay.update_phase(OverlayPhase::Closing);
+                    AppAction::Redraw
                 }
-
-                self.overlay = Overlay::None;
-                AppAction::Redraw
-            }
-            (Overlay::Rename(source, input), OverlayInteraction::Confirm) => {
-                let dest = PathBuf::from(input.to_string());
-                match fs::rename(source, &dest) {
-                    Ok(()) => {
-                        self.gallery
-                            .update(vec![source.to_path_buf(), dest.clone()]);
-                        self.gallery.select_by_path(&dest);
-                    }
-                    Err(error) => {
-                        self.toast = Some(Toast::new(
-                            ToastKind::Error,
-                            &format!("Failed to rename `{}`: {}", source.to_string_lossy(), error),
-                        ));
-                    }
+                (OverlayKind::Help, OverlayInteraction::Confirm) => {
+                    overlay.update_phase(OverlayPhase::Closing);
+                    AppAction::Redraw
                 }
+                (OverlayKind::Delete(path), OverlayInteraction::Confirm) => {
+                    match fs::remove_file(path) {
+                        Ok(()) => self.gallery.update(vec![path.to_owned()]),
+                        Err(error) => {
+                            self.toast = Some(Toast::new(
+                                ToastKind::Error,
+                                &format!(
+                                    "Failed to delete `{}`: {}",
+                                    path.to_string_lossy(),
+                                    error
+                                ),
+                            ))
+                        }
+                    }
 
-                self.overlay = Overlay::None;
-                AppAction::Redraw
+                    overlay.update_phase(OverlayPhase::Closing);
+                    AppAction::Redraw
+                }
+                (OverlayKind::Rename(source, input), OverlayInteraction::Confirm) => {
+                    let dest = PathBuf::from(input.to_string());
+                    match fs::rename(source, &dest) {
+                        Ok(()) => {
+                            self.gallery
+                                .update(vec![source.to_path_buf(), dest.clone()]);
+                            self.gallery.select_by_path(&dest);
+                        }
+                        Err(error) => {
+                            self.toast = Some(Toast::new(
+                                ToastKind::Error,
+                                &format!(
+                                    "Failed to rename `{}`: {}",
+                                    source.to_string_lossy(),
+                                    error
+                                ),
+                            ));
+                        }
+                    }
+
+                    overlay.update_phase(OverlayPhase::Closing);
+                    AppAction::Redraw
+                }
             }
-            (Overlay::None, _) => unreachable!(),
+        } else {
+            AppAction::None
         }
     }
 
     fn on_input_request(&mut self, input_request: InputRequest) -> AppAction {
-        match self.overlay {
-            Overlay::Rename(_, ref mut input) => {
-                input.handle(input_request);
-                AppAction::Redraw
+        if let Some(overlay) = self.overlay.as_mut() {
+            match overlay.kind_mut() {
+                OverlayKind::Rename(_, input) => {
+                    input.handle(input_request);
+                    AppAction::Redraw
+                }
+                _ => AppAction::None,
             }
-            _ => AppAction::None,
+        } else {
+            AppAction::None
         }
     }
 
@@ -416,7 +469,15 @@ impl AppState {
     }
 
     fn on_toast_expired(&mut self) -> AppAction {
-        self.toast = None;
+        if let Some(toast) = self.toast.as_mut() {
+            toast.update_phase(OverlayPhase::Closing);
+            return AppAction::Redraw;
+        }
+
+        AppAction::None
+    }
+
+    fn on_tick(&mut self) -> AppAction {
         AppAction::Redraw
     }
 

@@ -15,6 +15,7 @@ notify = "9.0.0"
 notify-debouncer-mini = "0.8.0"
 ratatui = { version = "0.30.2", features = ["crossterm", "unstable-rendered-line-info"] }
 ratatui-image = "11.1.0"
+tachyonfx = { version = "0.25.2", features = ["std-duration"] }
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", default-features = false, features = ["macros", "rt-multi-thread", "sync", "time"] }
 tui-input = "0.15.5"

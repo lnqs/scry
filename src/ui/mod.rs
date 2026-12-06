@@ -1,6 +1,7 @@
 mod button;
 mod checker_block;
 mod confirm_delete_dialog;
+pub mod effects;
 mod help_dialog;
 mod image_pane;
 mod overlay;
@@ -12,7 +13,7 @@ mod toaster;
 
 use crate::app::AppState;
 use crate::geometry::{Position, Rect, Size};
-use crate::overlay::Overlay as OverlayType;
+use crate::overlay::OverlayKind;
 use crate::ui::checker_block::CheckerBlock;
 use crate::ui::confirm_delete_dialog::ConfirmDeleteDialog;
 use crate::ui::help_dialog::HelpDialog;
@@ -23,6 +24,7 @@ use crate::ui::theme::Theme;
 use crate::ui::toaster::Toaster;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect as RatatuiRect, Size as RatatuiSize};
+use std::time::Duration;
 
 #[derive(Debug, thiserror::Error)]
 pub enum UiError {
@@ -57,6 +59,7 @@ impl MouseArea {
 pub struct UiState {
     image_area_cells: Size,
     mouse_areas: Vec<MouseArea>,
+    redraw_required: bool,
 }
 
 impl UiState {
@@ -66,6 +69,7 @@ impl UiState {
         Ok(Self {
             image_area_cells: layout.image.as_size().into(),
             mouse_areas: Vec::new(),
+            redraw_required: false,
         })
     }
 
@@ -75,6 +79,10 @@ impl UiState {
 
     pub fn mouse_areas(&self) -> &Vec<MouseArea> {
         &self.mouse_areas
+    }
+
+    pub fn redraw_required(&self) -> bool {
+        self.redraw_required
     }
 
     fn push_mouse_area(&mut self, mouse_area: MouseArea) {
@@ -133,23 +141,22 @@ fn calculate_root_layout(area: RatatuiRect, toast_visible: bool) -> AppLayout {
     }
 }
 
-pub fn render(app: &AppState, frame: &mut Frame<'_>) -> UiState {
+pub fn render(app: &mut AppState, frame: &mut Frame<'_>, delta: Duration) -> UiState {
     let theme = Theme::new();
     let layout = calculate_root_layout(frame.area(), app.toast().is_some());
 
     let mut ui_state = UiState {
         image_area_cells: layout.image.as_size().into(),
         mouse_areas: Vec::new(),
+        redraw_required: false,
     };
 
-    let dialog_open = !matches!(app.overlay(), OverlayType::None);
-
     let checker_block = CheckerBlock::new(theme);
-    frame.render_widget(checker_block, layout.image);
+    frame.render_widget(checker_block, frame.area());
 
     let status_bar = StatusBar::new(
         theme,
-        dialog_open,
+        app.overlay().is_some(),
         app.gallery().current(),
         app.image(),
         app.view_state(),
@@ -157,33 +164,70 @@ pub fn render(app: &AppState, frame: &mut Frame<'_>) -> UiState {
     );
     frame.render_widget(status_bar, layout.status_bar);
 
-    if let Some(toast) = app.toast() {
-        let toaster = Toaster::new(theme, toast);
-        frame.render_widget(toaster, layout.toaster);
+    if let Some(toast) = app.toast().clone() {
+        let toaster = Toaster::new(theme, &toast);
+        let advance = app
+            .effects_mut()
+            .render_toast(toaster, delta, frame, layout.toaster);
+        if advance {
+            app.advance_toast_phase();
+        }
     }
 
-    match app.overlay() {
-        OverlayType::None => {
+    match app.overlay().clone() {
+        None => {
             let image_pane = ImagePane::new(theme, app.image());
             image_pane.register_mouse_area(&mut ui_state, layout.image);
             frame.render_widget(image_pane, layout.image);
         }
-        OverlayType::Help => {
-            let help_dialog = HelpDialog::new(theme, *app.pointer_state());
-            help_dialog.register_mouse_areas(&mut ui_state, layout.image);
-            frame.render_widget(help_dialog, layout.image);
-        }
-        OverlayType::Delete(path) => {
-            let confirm_dialog = ConfirmDeleteDialog::new(theme, path, *app.pointer_state());
-            confirm_dialog.register_mouse_areas(&mut ui_state, layout.image);
-            frame.render_widget(confirm_dialog, layout.image);
-        }
-        OverlayType::Rename(_, input) => {
-            let rename_dialog = RenameDialog::new(theme, input, *app.pointer_state());
-            rename_dialog.register_mouse_areas(&mut ui_state, layout.image);
-            frame.set_cursor_position(rename_dialog.cursor_position(layout.image));
-            frame.render_widget(rename_dialog, layout.image);
-        }
+        Some(overlay) => match overlay.kind() {
+            OverlayKind::Help => {
+                let help_dialog = HelpDialog::new(theme, *app.pointer_state());
+                help_dialog.register_mouse_areas(&mut ui_state, layout.image);
+                let advance = app.effects_mut().render_overlay(
+                    help_dialog,
+                    overlay.phase(),
+                    delta,
+                    frame,
+                    layout.image,
+                );
+                if advance {
+                    app.advance_overlay_phase();
+                    ui_state.redraw_required = true;
+                }
+            }
+            OverlayKind::Delete(path) => {
+                let confirm_dialog = ConfirmDeleteDialog::new(theme, path, *app.pointer_state());
+                confirm_dialog.register_mouse_areas(&mut ui_state, layout.image);
+                let advance = app.effects_mut().render_overlay(
+                    confirm_dialog,
+                    overlay.phase(),
+                    delta,
+                    frame,
+                    layout.image,
+                );
+                if advance {
+                    app.advance_overlay_phase();
+                    ui_state.redraw_required = true;
+                }
+            }
+            OverlayKind::Rename(_, input) => {
+                let rename_dialog = RenameDialog::new(theme, input, *app.pointer_state());
+                rename_dialog.register_mouse_areas(&mut ui_state, layout.image);
+                frame.set_cursor_position(rename_dialog.cursor_position(layout.image));
+                let advance = app.effects_mut().render_overlay(
+                    rename_dialog,
+                    overlay.phase(),
+                    delta,
+                    frame,
+                    layout.image,
+                );
+                if advance {
+                    app.advance_overlay_phase();
+                    ui_state.redraw_required = true;
+                }
+            }
+        },
     }
 
     ui_state

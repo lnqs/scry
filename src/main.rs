@@ -15,7 +15,9 @@ mod ui;
 mod view;
 mod vips_formats;
 
+use crate::overlay::OverlayPhase;
 use crate::ui::UiState;
+use crate::ui::effects::Effects;
 use app::{AppAction, AppState};
 use events::Event;
 use fs_watcher::FilesystemWatcher;
@@ -24,6 +26,7 @@ use geometry::Size;
 use image_loader::ImageLoader;
 use ratatui::DefaultTerminal;
 use ratatui_image::picker::Picker;
+use std::time::{Duration, Instant};
 use terminal::TerminalSession;
 use tokio::select;
 use vips::VipsInstance;
@@ -90,9 +93,18 @@ async fn run() -> Result<(), AppError> {
 
     let ui_state = UiState::from_terminal_size(terminal.size()?.into())?;
     let mut action = app.update(Event::from_ui_state(ui_state));
+    let mut last_frame = Instant::now();
 
-    while handle_action(terminal, &mut app, action)? {
-        let toast_deadline = app.toast().as_ref().map(|t| t.expires_at());
+    while handle_action(terminal, &mut app, action, last_frame.elapsed())? {
+        last_frame = Instant::now();
+
+        let toast_deadline = app
+            .toast()
+            .as_ref()
+            .filter(|t| !matches!(t.phase(), OverlayPhase::Closing))
+            .map(|t| t.expires_at());
+        let tick = (app.effects().any_running() || app.image().is_loading())
+            .then_some(Duration::from_millis(Effects::FRAME_DELTA_MS));
 
         action = select! {
             Some(event) = event_stream.next() => {
@@ -110,6 +122,10 @@ async fn run() -> Result<(), AppError> {
             Some(_) = conditional_sleep_until(toast_deadline) => {
                 app.update(Event::ToastExpired)
             }
+
+            Some(_) = conditional_sleep(tick) => {
+                app.update(Event::Tick)
+            }
         };
     }
 
@@ -120,31 +136,48 @@ fn handle_action(
     terminal: &mut DefaultTerminal,
     app: &mut AppState,
     action: AppAction,
+    delta: Duration,
 ) -> Result<bool, AppError> {
     let mut current_action = action;
+    let mut delta = delta;
 
     while current_action == AppAction::Redraw {
-        let ui_state = render(terminal, app)?;
+        let ui_state = render(terminal, app, delta)?;
         current_action = app.update(Event::from_ui_state(ui_state));
+        delta = Duration::ZERO;
     }
 
     Ok(current_action != AppAction::Quit)
 }
 
-fn render(terminal: &mut DefaultTerminal, app: &AppState) -> Result<UiState, AppError> {
+fn render(
+    terminal: &mut DefaultTerminal,
+    app: &mut AppState,
+    delta: Duration,
+) -> Result<UiState, AppError> {
     let mut ui_state = UiState::default();
 
     terminal.draw(|frame| {
-        ui_state = ui::render(app, frame);
+        ui_state = ui::render(app, frame, delta);
     })?;
 
     Ok(ui_state)
 }
 
-async fn conditional_sleep_until(t: Option<std::time::Instant>) -> Option<()> {
+async fn conditional_sleep_until(t: Option<Instant>) -> Option<()> {
     match t {
         Some(timer) => {
             let _: () = tokio::time::sleep_until(timer.into()).await;
+            Some(())
+        }
+        None => None,
+    }
+}
+
+async fn conditional_sleep(d: Option<Duration>) -> Option<()> {
+    match d {
+        Some(duration) => {
+            let _: () = tokio::time::sleep(duration).await;
             Some(())
         }
         None => None,
