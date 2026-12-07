@@ -10,24 +10,38 @@ pub enum TerminalError {
 }
 
 pub struct TerminalSession {
-    terminal: DefaultTerminal,
+    terminal: Option<DefaultTerminal>,
 }
 
 impl TerminalSession {
-    pub fn enter() -> Result<Self, TerminalError> {
-        let terminal = ratatui::init();
-        execute!(stdout(), EnableMouseCapture)?;
-        Ok(Self { terminal })
+    pub fn new() -> Self {
+        Self { terminal: None }
     }
 
-    pub fn terminal(&mut self) -> &mut DefaultTerminal {
-        &mut self.terminal
+    pub fn enter(&mut self) -> Result<(), TerminalError> {
+        if self.terminal.is_none() {
+            self.terminal = Some(ratatui::init());
+            execute!(stdout(), EnableMouseCapture)?;
+        }
+        Ok(())
+    }
+
+    pub fn restore(&mut self) -> Result<(), TerminalError> {
+        if self.terminal.is_some() {
+            execute!(stdout(), DisableMouseCapture)?;
+            ratatui::restore();
+            self.terminal = None;
+        }
+        Ok(())
+    }
+
+    pub fn terminal(&mut self) -> Option<&mut DefaultTerminal> {
+        self.terminal.as_mut()
     }
 }
 
 impl Drop for TerminalSession {
     fn drop(&mut self) {
-        let _ = execute!(stdout(), DisableMouseCapture);
-        ratatui::restore();
+        let _ = self.restore();
     }
 }

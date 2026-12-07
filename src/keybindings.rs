@@ -14,6 +14,7 @@ pub enum ViewerInteraction {
     Rename,
     CopyPath,
     CopyPixels,
+    Suspend,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -116,6 +117,9 @@ const VIEWER_KEYBINDINGS: &[KeyBinding] = &[
     keybinding!(ViewerInteraction::CopyPixels, "Copy image data";
         (KeyCode::Char('Y'), KeyModifiers::SHIFT),
         (KeyCode::Char('C'), KeyModifiers::SHIFT),
+    ),
+    keybinding!(ViewerInteraction::Suspend, "Suspend";
+        (KeyCode::Char('z'), KeyModifiers::CONTROL),
     ),
 ];
 

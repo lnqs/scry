@@ -10,6 +10,7 @@ mod image_cache;
 mod image_loader;
 mod keybindings;
 mod overlay;
+mod signals;
 mod terminal;
 mod ui;
 mod view;
@@ -26,6 +27,7 @@ use geometry::Size;
 use image_loader::ImageLoader;
 use ratatui::DefaultTerminal;
 use ratatui_image::picker::Picker;
+use signals::{JobControl, JobControlAction, Shutdown};
 use std::time::{Duration, Instant};
 use terminal::TerminalSession;
 use tokio::select;
@@ -58,6 +60,9 @@ pub enum AppError {
     #[error(transparent)]
     Clipboard(#[from] crate::clipboard::ClipboardError),
 
+    #[error(transparent)]
+    Signal(#[from] crate::signals::SignalError),
+
     // terminal.draw and EventStream use this.
     #[error(transparent)]
     Io(#[from] std::io::Error),
@@ -76,9 +81,11 @@ async fn run() -> Result<(), AppError> {
     let picker = Picker::from_query_stdio()?;
     let _vips = VipsInstance::new("scry", true)?;
     vips::set_concurrency(VIPS_CONCURRENCY);
+    let mut shutdown_signals = Shutdown::setup()?;
+    let mut job_control = JobControl::setup()?;
 
-    let mut session = TerminalSession::enter()?;
-    let terminal = session.terminal();
+    let mut session = TerminalSession::new();
+    session.enter()?;
 
     let mut event_stream = crossterm::event::EventStream::new();
 
@@ -91,11 +98,12 @@ async fn run() -> Result<(), AppError> {
     )?;
     let (_fs_watcher, mut fs_watcher_events) = FilesystemWatcher::new(app.directory())?;
 
+    let terminal = session.terminal().expect("terminal not initialized");
     let ui_state = UiState::from_terminal_size(terminal.size()?.into())?;
     let mut action = app.update(Event::from_ui_state(ui_state));
     let mut last_frame = Instant::now();
 
-    while handle_action(terminal, &mut app, action, last_frame.elapsed())? {
+    while handle_action(&mut session, &mut app, action, last_frame.elapsed())? {
         last_frame = Instant::now();
 
         let toast_deadline = app
@@ -126,6 +134,17 @@ async fn run() -> Result<(), AppError> {
             Some(_) = conditional_sleep(tick) => {
                 app.update(Event::Tick)
             }
+
+            _ = shutdown_signals.recv() => {
+                AppAction::Quit
+            }
+
+            job_action = job_control.recv() => {
+                match job_action {
+                    JobControlAction::Suspend => AppAction::Suspend,
+                    JobControlAction::Continue => AppAction::Continue,
+                }
+            }
         };
     }
 
@@ -133,7 +152,7 @@ async fn run() -> Result<(), AppError> {
 }
 
 fn handle_action(
-    terminal: &mut DefaultTerminal,
+    session: &mut TerminalSession,
     app: &mut AppState,
     action: AppAction,
     delta: Duration,
@@ -141,13 +160,28 @@ fn handle_action(
     let mut current_action = action;
     let mut delta = delta;
 
-    while current_action == AppAction::Redraw {
-        let ui_state = render(terminal, app, delta)?;
-        current_action = app.update(Event::from_ui_state(ui_state));
-        delta = Duration::ZERO;
+    loop {
+        match current_action {
+            AppAction::None => return Ok(true),
+            AppAction::Redraw => {
+                let terminal = session.terminal().expect("terminal not initialized");
+                let ui_state = render(terminal, app, delta)?;
+                current_action = app.update(Event::from_ui_state(ui_state));
+                delta = Duration::ZERO;
+            }
+            AppAction::Quit => return Ok(false),
+            AppAction::Suspend => {
+                session.restore()?;
+                JobControl::suspend_process();
+                session.enter()?;
+                current_action = AppAction::Redraw;
+            }
+            AppAction::Continue => {
+                session.enter()?;
+                current_action = AppAction::Redraw;
+            }
+        }
     }
-
-    Ok(current_action != AppAction::Quit)
 }
 
 fn render(

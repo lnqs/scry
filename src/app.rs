@@ -26,6 +26,8 @@ pub enum AppAction {
     None,
     Redraw,
     Quit,
+    Suspend,
+    Continue,
 }
 
 impl AppAction {
@@ -348,6 +350,7 @@ impl AppState {
 
                 AppAction::None
             }
+            ViewerInteraction::Suspend => AppAction::Suspend,
         }
     }
 
