@@ -465,7 +465,7 @@ impl AppState {
                 }
             }
             Err(error) => {
-                if let ImageView::Loading(ref tag) = self.image
+                if let ImageView::Loading(ref tag) | ImageView::Updating(_, ref tag) = self.image
                     && *tag == result.tag
                 {
                     self.image = ImageView::Failed(error);
