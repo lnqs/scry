@@ -36,22 +36,26 @@ impl ImageCache {
             return;
         }
 
-        let evicted = self.cache.put(
+        if let Some((_, evicted)) = self.cache.push(
             key,
             CachedImage {
                 image: image.clone(),
                 memory_usage,
             },
-        );
-
-        if let Some(evicted) = evicted {
-            self.memory_usage -= evicted.memory_usage;
+        ) {
+            self.memory_usage = self
+                .memory_usage
+                .checked_sub(evicted.memory_usage)
+                .expect("cache memory usage tracking desync");
         }
 
         self.memory_usage += memory_usage;
 
         while self.memory_usage > CACHE_SIZE_MAX_MEMORY {
-            let (_, removed) = self.cache.pop_lru().expect("cache must not be empty");
+            let (_, removed) = self
+                .cache
+                .pop_lru()
+                .expect("cache memory usage tracking desync");
             self.memory_usage -= removed.memory_usage;
         }
     }
