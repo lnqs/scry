@@ -161,7 +161,7 @@ impl AppState {
             Event::OverlayInteraction(interaction) => self.on_overlay_interaction(interaction),
             Event::InputRequest(input_request) => self.on_input_request(input_request),
             Event::TerminalResize => self.on_terminal_resize(),
-            Event::ImageLoaded(result) => self.on_image_loaded(result),
+            Event::ImageLoaded(result) => self.on_image_loaded(*result),
             Event::FilesystemChange(event) => self.on_filesystem_change(event),
             Event::ToastExpired => self.on_toast_expired(),
             Event::Tick => self.on_tick(),

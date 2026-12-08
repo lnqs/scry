@@ -20,7 +20,7 @@ pub enum Event {
     OverlayInteraction(OverlayInteraction),
     InputRequest(InputRequest),
     TerminalResize,
-    ImageLoaded(ImageLoadResult),
+    ImageLoaded(Box<ImageLoadResult>),
     FilesystemChange(FilesystemEvent),
     ToastExpired,
     Tick,
@@ -51,7 +51,7 @@ impl Event {
     }
 
     pub fn from_image_loader(image_load_result: ImageLoadResult) -> Self {
-        Event::ImageLoaded(image_load_result)
+        Event::ImageLoaded(Box::new(image_load_result))
     }
 
     pub fn from_filesystem_change(filesystem_event: FilesystemEvent) -> Self {

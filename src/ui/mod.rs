@@ -17,7 +17,7 @@ use crate::overlay::OverlayKind;
 use crate::ui::checker_block::CheckerBlock;
 use crate::ui::confirm_delete_dialog::ConfirmDeleteDialog;
 use crate::ui::help_dialog::HelpDialog;
-use crate::ui::image_pane::ImagePane;
+use crate::ui::image_pane::{ImagePane, ImagePaneMode};
 use crate::ui::rename_dialog::RenameDialog;
 use crate::ui::status_bar::StatusBar;
 use crate::ui::theme::Theme;
@@ -174,13 +174,16 @@ pub fn render(app: &mut AppState, frame: &mut Frame<'_>, delta: Duration) -> UiS
         }
     }
 
-    match app.overlay().clone() {
-        None => {
-            let image_pane = ImagePane::new(theme, app.image());
-            image_pane.register_mouse_area(&mut ui_state, layout.image);
-            frame.render_widget(image_pane, layout.image);
-        }
-        Some(overlay) => match overlay.kind() {
+    let image_mode = match app.overlay() {
+        None => ImagePaneMode::Full,
+        Some(..) => ImagePaneMode::Background,
+    };
+    let image_pane = ImagePane::new(theme, app.image(), image_mode);
+    image_pane.register_mouse_area(&mut ui_state, layout.image);
+    frame.render_widget(image_pane, layout.image);
+
+    if let Some(overlay) = app.overlay().clone() {
+        match overlay.kind() {
             OverlayKind::Help => {
                 let help_dialog = HelpDialog::new(theme, *app.pointer_state());
                 help_dialog.register_mouse_areas(&mut ui_state, layout.image);
@@ -227,7 +230,7 @@ pub fn render(app: &mut AppState, frame: &mut Frame<'_>, delta: Duration) -> UiS
                     ui_state.redraw_required = true;
                 }
             }
-        },
+        }
     }
 
     ui_state
