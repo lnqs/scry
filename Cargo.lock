@@ -2530,6 +2530,7 @@ dependencies = [
  "notify-debouncer-mini",
  "ratatui",
  "ratatui-image",
+ "rustix 1.1.6",
  "tachyonfx",
  "thiserror 2.0.21",
  "tokio",

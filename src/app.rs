@@ -1,6 +1,7 @@
 use crate::AppError;
 use crate::clipboard::Clipboard;
 use crate::events::Event;
+use crate::fs_ops::{is_valid_filename, parse_filename, rename_noreplace};
 use crate::fs_watcher::FilesystemEvent;
 use crate::gallery::Gallery;
 use crate::geometry::{Position, Size};
@@ -14,7 +15,7 @@ use crate::ui::{PointerState, UiState, WidgetId};
 use crate::view::{DecodeModeContext, PanDirection, ViewState, ViewUpdateContext, ZoomDirection};
 use std::cell::RefCell;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::rc::Rc;
 use tui_input::{Input, InputRequest};
 
@@ -312,16 +313,23 @@ impl AppState {
                 }
                 None => AppAction::None,
             },
-            ViewerInteraction::Rename => match self.gallery.current() {
-                Some(path) => {
-                    self.overlay = Some(Overlay::new(OverlayKind::Rename(
-                        path.to_path_buf(),
-                        Input::new(path.to_string_lossy().to_string()),
-                    )));
-                    AppAction::Redraw
-                }
-                None => AppAction::None,
-            },
+            ViewerInteraction::Rename => {
+                match self.gallery.current() {
+                    Some(path) => match parse_filename(path) {
+                        Ok(filename) => {
+                            self.overlay = Some(Overlay::new(OverlayKind::Rename(
+                                path.to_path_buf(),
+                                Input::new(filename.to_string()),
+                            )));
+                        }
+                        Err(_) => self.toast = Some(Toast::new(ToastKind::Error, "Not a filename")),
+                    },
+                    None => self.toast = Some(Toast::new(ToastKind::Error, "No file to rename")),
+                };
+
+                AppAction::Redraw
+            }
+
             ViewerInteraction::CopyPath => {
                 if let Some(path) = self.gallery.current() {
                     self.toast = match self.clipboard.copy_path(path) {
@@ -384,12 +392,24 @@ impl AppState {
                     AppAction::Redraw
                 }
                 (OverlayKind::Rename(source, input), OverlayInteraction::Confirm) => {
-                    let dest = PathBuf::from(input.to_string());
-                    match fs::rename(source, &dest) {
+                    let filename = input.to_string();
+                    if !is_valid_filename(&filename) {
+                        self.toast = Some(Toast::new(ToastKind::Error, "Invalid target name"));
+                        return AppAction::Redraw;
+                    }
+
+                    let dest = self.gallery.directory().join(filename);
+                    if *source == dest {
+                        overlay.update_phase(OverlayPhase::Closing);
+                        return AppAction::Redraw;
+                    }
+
+                    match rename_noreplace(source, &dest) {
                         Ok(()) => {
                             self.gallery
                                 .update(vec![source.to_path_buf(), dest.clone()]);
                             self.gallery.select_by_path(&dest);
+                            overlay.update_phase(OverlayPhase::Closing);
                         }
                         Err(error) => {
                             self.toast = Some(Toast::new(
@@ -403,7 +423,6 @@ impl AppState {
                         }
                     }
 
-                    overlay.update_phase(OverlayPhase::Closing);
                     AppAction::Redraw
                 }
             }

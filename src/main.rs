@@ -2,6 +2,7 @@ mod app;
 mod cli;
 mod clipboard;
 mod events;
+mod fs_ops;
 mod fs_watcher;
 mod gallery;
 mod geometry;
