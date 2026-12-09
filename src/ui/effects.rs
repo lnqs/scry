@@ -43,7 +43,7 @@ impl Effects {
         frame: &mut Frame,
         area: Rect,
     ) -> bool {
-        let phase = toaster.toast().phase();
+        let phase = toaster.toast().phase;
         if phase == OverlayPhase::Open {
             frame.render_widget(toaster, area);
             return false;

@@ -5,7 +5,7 @@ use crate::keybindings::{
     OverlayInteraction, ViewerInteraction, modal_interaction, viewer_interaction,
 };
 use crate::overlay::Overlay;
-use crate::ui::{MouseArea, PointerState, UiState};
+use crate::ui::{MouseArea, PointerState, RenderResult};
 use crate::view::ZoomDirection;
 use crossterm::event::KeyModifiers;
 use crossterm::event::{Event as TerminalEvent, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
@@ -14,7 +14,7 @@ use tui_input::backend::crossterm::to_input_request;
 
 #[derive(Debug, Clone)]
 pub enum Event {
-    UiState(UiState),
+    RenderResult(RenderResult),
     PointerState(PointerState),
     ViewerInteraction(ViewerInteraction),
     OverlayInteraction(OverlayInteraction),
@@ -28,13 +28,13 @@ pub enum Event {
 }
 
 impl Event {
-    pub fn from_ui_state(ui_state: UiState) -> Self {
-        Event::UiState(ui_state)
+    pub fn from_render_result(render_result: RenderResult) -> Self {
+        Event::RenderResult(render_result)
     }
 
     pub fn from_terminal(
         terminal_event: TerminalEvent,
-        overlay: &Option<Overlay>,
+        overlay: Option<&Overlay>,
         mouse_areas: &[MouseArea],
         pointer_state: &PointerState,
     ) -> Self {
@@ -61,7 +61,7 @@ impl Event {
     fn map_terminal_key_event(
         key_event: KeyEvent,
         raw_event: TerminalEvent,
-        overlay: &Option<Overlay>,
+        overlay: Option<&Overlay>,
     ) -> Self {
         if !key_event.is_press() {
             return Event::None;
@@ -81,7 +81,7 @@ impl Event {
         mouse_event: MouseEvent,
         mouse_areas: &[MouseArea],
         pointer_state: &PointerState,
-        overlay: &Option<Overlay>,
+        overlay: Option<&Overlay>,
     ) -> Self {
         match mouse_event.kind {
             MouseEventKind::Down(..) | MouseEventKind::Up(..) => {
@@ -137,7 +137,7 @@ impl Event {
         ))
     }
 
-    fn map_terminal_mouse_scroll_event(mouse_event: MouseEvent, overlay: &Option<Overlay>) -> Self {
+    fn map_terminal_mouse_scroll_event(mouse_event: MouseEvent, overlay: Option<&Overlay>) -> Self {
         if overlay.is_some() {
             return Event::None;
         }

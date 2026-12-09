@@ -2,7 +2,7 @@ use crate::keybindings::help_entries;
 use crate::ui::button::{Button, ButtonStyle};
 use crate::ui::overlay::Overlay;
 use crate::ui::theme::Theme;
-use crate::ui::{PointerState, UiState, WidgetId};
+use crate::ui::{PointerState, RenderResult, WidgetId};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Rect, Size};
 use ratatui::widgets::Widget;
@@ -22,7 +22,7 @@ impl HelpDialog {
         }
     }
 
-    pub fn register_mouse_areas(&self, ui_state: &mut UiState, area: Rect) {
+    pub fn register_mouse_areas(&self, ui_state: &mut RenderResult, area: Rect) {
         let overlay_area = Self::overlay_area(area);
         let action_areas = Overlay::action_areas(overlay_area, 1);
         let close_button = self.close_button();
@@ -32,7 +32,7 @@ impl HelpDialog {
     fn close_button(&self) -> Button<'static> {
         Button::new(
             self.theme,
-            WidgetId("help.close"),
+            WidgetId::HelpClose,
             "Close",
             ButtonStyle::Primary,
             self.pointer_state,

@@ -78,7 +78,7 @@ impl Gallery {
         Ok(())
     }
 
-    pub fn update(&mut self, paths: Vec<PathBuf>) {
+    pub fn update(&mut self, paths: &[&Path]) {
         let current = self.current().map(Path::to_path_buf);
         for path in paths {
             let Some(path) = self.normalize_path(path) else {
@@ -99,7 +99,7 @@ impl Gallery {
     }
 
     pub fn select_by_path(&mut self, path: &Path) {
-        if let Some(path) = self.normalize_path(path.to_path_buf()) {
+        if let Some(path) = self.normalize_path(path) {
             self.index = self
                 .files
                 .iter()
@@ -108,8 +108,8 @@ impl Gallery {
         }
     }
 
-    fn normalize_path(&self, path: PathBuf) -> Option<PathBuf> {
-        if path.as_path() == self.directory {
+    fn normalize_path(&self, path: &Path) -> Option<PathBuf> {
+        if path == self.directory {
             return None;
         }
         let file_name = path.file_name()?;

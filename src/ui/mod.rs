@@ -10,7 +10,9 @@ mod status_bar;
 mod text_input;
 mod theme;
 mod toaster;
+pub mod widget_id;
 
+use crate::Effects;
 use crate::app::AppState;
 use crate::geometry::{Position, Rect, Size};
 use crate::overlay::OverlayKind;
@@ -22,6 +24,7 @@ use crate::ui::rename_dialog::RenameDialog;
 use crate::ui::status_bar::StatusBar;
 use crate::ui::theme::Theme;
 use crate::ui::toaster::Toaster;
+pub use crate::ui::widget_id::WidgetId;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect as RatatuiRect, Size as RatatuiSize};
 use std::time::Duration;
@@ -32,9 +35,7 @@ pub enum UiError {
     IntegerConversion(#[from] std::num::TryFromIntError),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct WidgetId(pub &'static str);
-
+// TODO: Should we move this somewhere else?
 #[derive(Debug, Clone)]
 pub struct MouseArea {
     id: WidgetId,
@@ -56,13 +57,15 @@ impl MouseArea {
 }
 
 #[derive(Debug, Clone, Default)]
-pub struct UiState {
-    image_area_cells: Size,
-    mouse_areas: Vec<MouseArea>,
-    redraw_required: bool,
+pub struct RenderResult {
+    pub image_area_cells: Size,
+    pub mouse_areas: Vec<MouseArea>,
+    pub redraw_required: bool,
+    pub advance_overlay_phase: bool,
+    pub advance_toast_phase: bool,
 }
 
-impl UiState {
+impl RenderResult {
     pub fn from_terminal_size(size: Size) -> Result<Self, UiError> {
         let layout = calculate_root_layout(RatatuiSize::try_from(size)?.into(), false);
 
@@ -70,19 +73,9 @@ impl UiState {
             image_area_cells: layout.image.as_size().into(),
             mouse_areas: Vec::new(),
             redraw_required: false,
+            advance_overlay_phase: false,
+            advance_toast_phase: false,
         })
-    }
-
-    pub fn image_area_cells(&self) -> Size {
-        self.image_area_cells
-    }
-
-    pub fn mouse_areas(&self) -> &Vec<MouseArea> {
-        &self.mouse_areas
-    }
-
-    pub fn redraw_required(&self) -> bool {
-        self.redraw_required
     }
 
     fn push_mouse_area(&mut self, mouse_area: MouseArea) {
@@ -90,6 +83,7 @@ impl UiState {
     }
 }
 
+// TODO: Should we move this somewhere else?
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PointerState {
     position: Position,
@@ -141,14 +135,18 @@ fn calculate_root_layout(area: RatatuiRect, toast_visible: bool) -> AppLayout {
     }
 }
 
-pub fn render(app: &mut AppState, frame: &mut Frame<'_>, delta: Duration) -> UiState {
+pub fn render(
+    state: &AppState,
+    effects: &mut Effects,
+    frame: &mut Frame<'_>,
+    delta: Duration,
+) -> RenderResult {
     let theme = Theme::new();
-    let layout = calculate_root_layout(frame.area(), app.toast().is_some());
+    let layout = calculate_root_layout(frame.area(), state.toast.is_some());
 
-    let mut ui_state = UiState {
+    let mut render_result = RenderResult {
         image_area_cells: layout.image.as_size().into(),
-        mouse_areas: Vec::new(),
-        redraw_required: false,
+        ..RenderResult::default()
     };
 
     let checker_block = CheckerBlock::new(theme);
@@ -156,82 +154,76 @@ pub fn render(app: &mut AppState, frame: &mut Frame<'_>, delta: Duration) -> UiS
 
     let status_bar = StatusBar::new(
         theme,
-        app.overlay().is_some(),
-        app.gallery().current(),
-        app.image(),
-        app.view_state(),
-        (app.gallery().index(), app.gallery().len()),
+        state.overlay.is_some(),
+        state.gallery.current(),
+        &state.image,
+        &state.view_state,
+        (state.gallery.index(), state.gallery.len()),
     );
     frame.render_widget(status_bar, layout.status_bar);
 
-    if let Some(toast) = app.toast().clone() {
-        let toaster = Toaster::new(theme, &toast);
-        let advance = app
-            .effects_mut()
-            .render_toast(toaster, delta, frame, layout.toaster);
+    if let Some(ref toast) = state.toast {
+        let toaster = Toaster::new(theme, toast);
+        let advance = effects.render_toast(toaster, delta, frame, layout.toaster);
         if advance {
-            app.advance_toast_phase();
+            render_result.advance_toast_phase = true;
+            render_result.redraw_required = true;
         }
     }
 
-    let image_mode = match app.overlay() {
+    let image_mode = match state.overlay {
         None => ImagePaneMode::Full,
         Some(..) => ImagePaneMode::Background,
     };
-    let image_pane = ImagePane::new(theme, app.image(), image_mode);
-    image_pane.register_mouse_area(&mut ui_state, layout.image);
+    let image_pane = ImagePane::new(theme, &state.image, image_mode);
+    image_pane.register_mouse_area(&mut render_result, layout.image);
     frame.render_widget(image_pane, layout.image);
 
-    if let Some(overlay) = app.overlay().clone() {
-        match overlay.kind() {
+    if let Some(ref overlay) = state.overlay {
+        match overlay.kind {
             OverlayKind::Help => {
-                let help_dialog = HelpDialog::new(theme, *app.pointer_state());
-                help_dialog.register_mouse_areas(&mut ui_state, layout.image);
-                let advance = app.effects_mut().render_overlay(
-                    help_dialog,
-                    overlay.phase(),
-                    delta,
-                    frame,
-                    layout.image,
-                );
+                let help_dialog = HelpDialog::new(theme, state.pointer_state);
+                help_dialog.register_mouse_areas(&mut render_result, layout.image);
+                let advance =
+                    effects.render_overlay(help_dialog, overlay.phase, delta, frame, layout.image);
                 if advance {
-                    app.advance_overlay_phase();
-                    ui_state.redraw_required = true;
+                    render_result.advance_overlay_phase = true;
+                    render_result.redraw_required = true;
                 }
             }
-            OverlayKind::Delete(path) => {
-                let confirm_dialog = ConfirmDeleteDialog::new(theme, path, *app.pointer_state());
-                confirm_dialog.register_mouse_areas(&mut ui_state, layout.image);
-                let advance = app.effects_mut().render_overlay(
+            OverlayKind::Delete(ref path) => {
+                let confirm_dialog = ConfirmDeleteDialog::new(theme, path, state.pointer_state);
+                confirm_dialog.register_mouse_areas(&mut render_result, layout.image);
+                let advance = effects.render_overlay(
                     confirm_dialog,
-                    overlay.phase(),
+                    overlay.phase,
                     delta,
                     frame,
                     layout.image,
                 );
                 if advance {
-                    app.advance_overlay_phase();
-                    ui_state.redraw_required = true;
+                    render_result.advance_overlay_phase = true;
+                    render_result.redraw_required = true;
                 }
             }
-            OverlayKind::Rename(_, input) => {
-                let rename_dialog = RenameDialog::new(theme, input, *app.pointer_state());
-                rename_dialog.register_mouse_areas(&mut ui_state, layout.image);
+            OverlayKind::Rename(_, ref input) => {
+                let rename_dialog = RenameDialog::new(theme, input, state.pointer_state);
+                rename_dialog.register_mouse_areas(&mut render_result, layout.image);
                 frame.set_cursor_position(rename_dialog.cursor_position(layout.image));
-                let advance = app.effects_mut().render_overlay(
+                let advance = effects.render_overlay(
                     rename_dialog,
-                    overlay.phase(),
+                    overlay.phase,
                     delta,
                     frame,
                     layout.image,
                 );
                 if advance {
-                    app.advance_overlay_phase();
-                    ui_state.redraw_required = true;
+                    render_result.advance_overlay_phase = true;
+                    render_result.redraw_required = true;
                 }
             }
         }
     }
 
-    ui_state
+    render_result
 }

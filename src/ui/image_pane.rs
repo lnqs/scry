@@ -1,6 +1,6 @@
 use crate::app::ImageView;
 use crate::ui::theme::Theme;
-use crate::ui::{MouseArea, UiState, WidgetId};
+use crate::ui::{MouseArea, RenderResult, WidgetId};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Rect};
 use ratatui::text::Line;
@@ -27,9 +27,9 @@ impl<'a> ImagePane<'a> {
         Self { theme, image, mode }
     }
 
-    pub fn register_mouse_area(&self, ui_state: &mut UiState, area: Rect) {
-        let mouse_area = MouseArea::new(WidgetId("image"), area.into());
-        ui_state.push_mouse_area(mouse_area);
+    pub fn register_mouse_area(&self, render_result: &mut RenderResult, area: Rect) {
+        let mouse_area = MouseArea::new(WidgetId::Image, area.into());
+        render_result.push_mouse_area(mouse_area);
     }
 
     fn render_centered_message<T: Into<Line<'a>>>(&self, message: T, area: Rect, buf: &mut Buffer) {

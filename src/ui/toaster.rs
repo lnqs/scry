@@ -23,7 +23,7 @@ impl<'a> Toaster<'a> {
 
 impl Widget for Toaster<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
-        let (fg, bg, modifier) = match self.toast.kind() {
+        let (fg, bg, modifier) = match self.toast.kind {
             ToastKind::Info => (
                 self.theme.toast_info_fg,
                 self.theme.toast_info_bg,
@@ -39,7 +39,7 @@ impl Widget for Toaster<'_> {
         let block = Block::default().style(Style::default().fg(fg).bg(bg).add_modifier(modifier));
         let inner = block.inner(area);
 
-        let paragraph = Paragraph::new(self.toast.message())
+        let paragraph = Paragraph::new(self.toast.message.clone())
             .wrap(Wrap { trim: true })
             .alignment(Alignment::Center);
         let lines = u16::try_from(paragraph.line_count(inner.width)).unwrap_or(u16::MAX);

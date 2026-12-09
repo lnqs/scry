@@ -20,8 +20,8 @@ pub enum OverlayPhase {
 
 #[derive(Debug, Clone)]
 pub struct Overlay {
-    kind: OverlayKind,
-    phase: OverlayPhase,
+    pub kind: OverlayKind,
+    pub phase: OverlayPhase,
 }
 
 impl Overlay {
@@ -30,22 +30,6 @@ impl Overlay {
             kind,
             phase: OverlayPhase::Opening,
         }
-    }
-
-    pub fn phase(&self) -> OverlayPhase {
-        self.phase
-    }
-
-    pub fn update_phase(&mut self, phase: OverlayPhase) {
-        self.phase = phase;
-    }
-
-    pub fn kind(&self) -> &OverlayKind {
-        &self.kind
-    }
-
-    pub fn kind_mut(&mut self) -> &mut OverlayKind {
-        &mut self.kind
     }
 }
 
@@ -57,10 +41,10 @@ pub enum ToastKind {
 
 #[derive(Debug, Clone)]
 pub struct Toast {
-    kind: ToastKind,
-    phase: OverlayPhase,
-    message: String,
-    expires_at: Instant,
+    pub kind: ToastKind,
+    pub phase: OverlayPhase,
+    pub message: String,
+    pub expires_at: Instant,
 }
 
 impl Toast {
@@ -71,25 +55,5 @@ impl Toast {
             message: message.to_owned(),
             expires_at: Instant::now() + Duration::from_secs(TOAST_DURATION),
         }
-    }
-
-    pub fn phase(&self) -> OverlayPhase {
-        self.phase
-    }
-
-    pub fn update_phase(&mut self, phase: OverlayPhase) {
-        self.phase = phase;
-    }
-
-    pub fn kind(&self) -> ToastKind {
-        self.kind
-    }
-
-    pub fn message(&self) -> &str {
-        &self.message
-    }
-
-    pub fn expires_at(&self) -> Instant {
-        self.expires_at
     }
 }

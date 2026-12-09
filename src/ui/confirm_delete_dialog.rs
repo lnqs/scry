@@ -1,7 +1,7 @@
 use crate::ui::button::{Button, ButtonStyle};
 use crate::ui::overlay::Overlay;
 use crate::ui::theme::Theme;
-use crate::ui::{PointerState, UiState, WidgetId};
+use crate::ui::{PointerState, RenderResult, WidgetId};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Alignment, Constraint, Rect, Size};
 use ratatui::style::Style;
@@ -26,19 +26,19 @@ impl<'a> ConfirmDeleteDialog<'a> {
         }
     }
 
-    pub fn register_mouse_areas(&self, ui_state: &mut UiState, area: Rect) {
+    pub fn register_mouse_areas(&self, render_result: &mut RenderResult, area: Rect) {
         let overlay_area = Self::overlay_area(area);
         let action_areas = Overlay::action_areas(overlay_area, 2);
         let cancel_button = self.cancel_button();
         let confirm_button = self.confirm_button();
-        cancel_button.register_mouse_area(ui_state, action_areas[0]);
-        confirm_button.register_mouse_area(ui_state, action_areas[1]);
+        cancel_button.register_mouse_area(render_result, action_areas[0]);
+        confirm_button.register_mouse_area(render_result, action_areas[1]);
     }
 
     fn cancel_button(&self) -> Button<'static> {
         Button::new(
             self.theme,
-            WidgetId("delete.cancel"),
+            WidgetId::DeleteCancel,
             "Cancel",
             ButtonStyle::Default,
             self.pointer_state,
@@ -48,7 +48,7 @@ impl<'a> ConfirmDeleteDialog<'a> {
     fn confirm_button(&self) -> Button<'static> {
         Button::new(
             self.theme,
-            WidgetId("delete.confirm"),
+            WidgetId::DeleteConfirm,
             "Confirm",
             ButtonStyle::Primary,
             self.pointer_state,

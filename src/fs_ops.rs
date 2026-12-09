@@ -22,6 +22,10 @@ pub fn is_valid_filename(name: &str) -> bool {
 }
 
 pub fn rename_noreplace(old_path: &Path, new_path: &Path) -> Result<(), FsOpsError> {
+    if old_path == new_path {
+        return Ok(());
+    }
+
     Ok(renameat_with(
         CWD,
         old_path,

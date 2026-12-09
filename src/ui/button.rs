@@ -1,5 +1,5 @@
 use crate::ui::theme::Theme;
-use crate::ui::{MouseArea, PointerState, UiState, WidgetId};
+use crate::ui::{MouseArea, PointerState, RenderResult, WidgetId};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Rect};
 use ratatui::style::{Color, Style};
@@ -45,9 +45,9 @@ impl<'a> Button<'a> {
         }
     }
 
-    pub fn register_mouse_area(&self, ui_state: &mut UiState, area: Rect) {
+    pub fn register_mouse_area(&self, render_result: &mut RenderResult, area: Rect) {
         let mouse_area = MouseArea::new(self.id, area.into());
-        ui_state.push_mouse_area(mouse_area);
+        render_result.push_mouse_area(mouse_area);
     }
 
     fn state(&self) -> ButtonState {

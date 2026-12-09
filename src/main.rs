@@ -1,6 +1,5 @@
 mod app;
 mod cli;
-mod clipboard;
 mod events;
 mod fs_ops;
 mod fs_watcher;
@@ -18,9 +17,9 @@ mod view;
 mod vips_formats;
 
 use crate::overlay::OverlayPhase;
-use crate::ui::UiState;
+use crate::ui::RenderResult;
 use crate::ui::effects::Effects;
-use app::{AppAction, AppState};
+use app::{App, AppAction, AppState};
 use events::Event;
 use fs_watcher::FilesystemWatcher;
 use futures_util::StreamExt;
@@ -59,7 +58,7 @@ pub enum AppError {
     Ui(#[from] crate::ui::UiError),
 
     #[error(transparent)]
-    Clipboard(#[from] crate::clipboard::ClipboardError),
+    Clipboard(#[from] crate::app::ClipboardError),
 
     #[error(transparent)]
     Signal(#[from] crate::signals::SignalError),
@@ -94,32 +93,41 @@ async fn run() -> Result<(), AppError> {
 
     let font_size = picker.font_size();
     let (image_loader, mut image_loader_results) = ImageLoader::new(picker, halfblock_picker);
-    let mut app = AppState::new(
+    let mut app = App::new(
         image_loader,
         &args.path,
         Size::new(font_size.width.into(), font_size.height.into()),
     )?;
-    let (_fs_watcher, mut fs_watcher_events) = FilesystemWatcher::new(app.directory())?;
+    let (_fs_watcher, mut fs_watcher_events) =
+        FilesystemWatcher::new(app.state().gallery.directory())?;
+    let mut effects = Effects::new();
 
     let terminal = session.terminal().expect("terminal not initialized");
-    let ui_state = UiState::from_terminal_size(terminal.size()?.into())?;
-    let mut action = app.update(Event::from_ui_state(ui_state));
+    let render_result = RenderResult::from_terminal_size(terminal.size()?.into())?;
+    let mut action = app.update(Event::from_render_result(render_result));
     let mut last_frame = Instant::now();
 
-    while handle_action(&mut session, &mut app, action, last_frame.elapsed())? {
+    while handle_action(
+        &mut session,
+        &mut app,
+        &mut effects,
+        action,
+        last_frame.elapsed(),
+    )? {
         last_frame = Instant::now();
 
-        let toast_deadline = app
-            .toast()
+        let state = app.state();
+        let toast_deadline = state
+            .toast
             .as_ref()
-            .filter(|t| !matches!(t.phase(), OverlayPhase::Closing))
-            .map(|t| t.expires_at());
-        let tick = (app.effects().any_running() || app.image().is_loading())
+            .filter(|t| !matches!(t.phase, OverlayPhase::Closing))
+            .map(|t| t.expires_at);
+        let tick = (effects.any_running() || app.state().image.is_loading())
             .then_some(Duration::from_millis(Effects::FRAME_DELTA_MS));
 
         action = select! {
             Some(event) = event_stream.next() => {
-                app.update(Event::from_terminal(event?, app.overlay(), app.ui_state().mouse_areas(), app.pointer_state()))
+                app.update(Event::from_terminal(event?, state.overlay.as_ref(), app.mouse_areas(), &state.pointer_state))
             }
 
             Some(event) = image_loader_results.recv() => {
@@ -156,7 +164,8 @@ async fn run() -> Result<(), AppError> {
 
 fn handle_action(
     session: &mut TerminalSession,
-    app: &mut AppState,
+    app: &mut App,
+    effects: &mut Effects,
     action: AppAction,
     delta: Duration,
 ) -> Result<bool, AppError> {
@@ -168,8 +177,8 @@ fn handle_action(
             AppAction::None => return Ok(true),
             AppAction::Redraw => {
                 let terminal = session.terminal().expect("terminal not initialized");
-                let ui_state = render(terminal, app, delta)?;
-                current_action = app.update(Event::from_ui_state(ui_state));
+                let render_result = render(terminal, app.state(), effects, delta)?;
+                current_action = app.update(Event::from_render_result(render_result));
                 delta = Duration::ZERO;
             }
             AppAction::Quit => return Ok(false),
@@ -189,13 +198,14 @@ fn handle_action(
 
 fn render(
     terminal: &mut DefaultTerminal,
-    app: &mut AppState,
+    state: &AppState,
+    effects: &mut Effects,
     delta: Duration,
-) -> Result<UiState, AppError> {
-    let mut ui_state = UiState::default();
+) -> Result<RenderResult, AppError> {
+    let mut ui_state = RenderResult::default();
 
     terminal.draw(|frame| {
-        ui_state = ui::render(app, frame, delta);
+        ui_state = ui::render(state, effects, frame, delta);
     })?;
 
     Ok(ui_state)
