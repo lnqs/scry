@@ -19,7 +19,7 @@ use std::fs;
 use std::path::Path;
 use tui_input::InputRequest;
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum AppAction {
     None,
     Redraw,
@@ -30,7 +30,14 @@ pub enum AppAction {
 
 impl AppAction {
     pub fn merge(self, other: AppAction) -> Self {
-        self.max(other)
+        use AppAction::*;
+        match (self, other) {
+            (Quit, _) | (_, Quit) => Quit,
+            (Suspend, _) | (_, Suspend) => Suspend,
+            (Continue, _) | (_, Continue) => Continue,
+            (Redraw, _) | (_, Redraw) => Redraw,
+            (None, None) => None,
+        }
     }
 }
 
