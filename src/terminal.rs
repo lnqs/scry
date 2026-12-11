@@ -19,20 +19,29 @@ impl TerminalSession {
     }
 
     pub fn enter(&mut self) -> Result<(), TerminalError> {
-        if self.terminal.is_none() {
-            self.terminal = Some(ratatui::init());
-            execute!(stdout(), EnableMouseCapture)?;
+        if self.terminal.is_some() {
+            return Ok(());
         }
+
+        let terminal = ratatui::try_init()?;
+        if let Err(error) = execute!(stdout(), EnableMouseCapture) {
+            let _ = ratatui::try_restore();
+            return Err(error.into());
+        }
+
+        self.terminal = Some(terminal);
         Ok(())
     }
 
     pub fn restore(&mut self) -> Result<(), TerminalError> {
-        if self.terminal.is_some() {
-            execute!(stdout(), DisableMouseCapture)?;
-            ratatui::restore();
-            self.terminal = None;
-        }
-        Ok(())
+        let Some(_) = self.terminal.take() else {
+            return Ok(());
+        };
+
+        let result_mouse = execute!(stdout(), DisableMouseCapture);
+        let result_terminal = ratatui::try_restore();
+
+        Ok(result_terminal.and(result_mouse)?)
     }
 
     pub fn terminal(&mut self) -> Option<&mut DefaultTerminal> {
