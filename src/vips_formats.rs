@@ -1,5 +1,3 @@
-#![allow(unsafe_code)]
-
 use std::collections::HashSet;
 use std::ffi::{CStr, CString, OsStr, c_void};
 use std::os::raw::c_char;
@@ -25,20 +23,30 @@ fn calculate_supported_suffixes() -> HashSet<String> {
     out
 }
 
+#[allow(unsafe_code)]
 fn foreign_map_suffixes(base_name: &str) -> HashSet<String> {
-    let mut out: HashSet<String> = HashSet::new();
+    let mut raw: HashSet<String> = HashSet::new();
     let base = CString::new(base_name).unwrap();
+
     unsafe {
         vips_sys::vips_foreign_map(
             base.as_ptr(),
             Some(collect_suffs),
-            &mut out as *mut _ as *mut c_void,
+            &mut raw as *mut _ as *mut c_void,
             ptr::null_mut(),
         );
     }
-    out.iter().map(|ext| ext[1..].to_string()).collect()
+
+    raw.into_iter()
+        .filter_map(|ext| {
+            ext.strip_prefix('.')
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        })
+        .collect()
 }
 
+#[allow(unsafe_code)]
 unsafe extern "C" fn collect_suffs(
     item: *mut c_void,
     a: *mut c_void,
