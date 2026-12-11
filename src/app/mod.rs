@@ -322,7 +322,9 @@ impl App {
                 self.state.gallery.update(&path_refs);
             }
             FilesystemEvent::Rescan => {
-                let _ = self.state.gallery.rescan();
+                if let Err(error) = self.state.gallery.rescan() {
+                    self.state.show_error(&format!("{error}"));
+                }
             }
         }
         self.update_image(None)

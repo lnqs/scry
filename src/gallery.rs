@@ -43,11 +43,13 @@ impl Gallery {
 
         instance.rescan()?;
 
-        if path.is_file() {
+        if path.is_file()
+            && let Ok(target) = fs::canonicalize(path)
+        {
             instance.index = instance
                 .files
                 .iter()
-                .position(|f| fs::canonicalize(f).ok() == fs::canonicalize(path).ok())
+                .position(|f| fs::canonicalize(f).is_ok_and(|p| p == target))
                 .unwrap_or(instance.index);
         }
 
