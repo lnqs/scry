@@ -1,6 +1,8 @@
 use super::AppState;
+use crate::geometry::Size;
 use arboard::Clipboard;
-use image::ImageReader;
+use std::path::Path;
+use vips::{VipsBandFormat, VipsImage, VipsInterpretation};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ClipboardError {
@@ -12,6 +14,12 @@ pub enum ClipboardError {
 
     #[error(transparent)]
     Io(#[from] std::io::Error),
+
+    #[error(transparent)]
+    Vips(#[from] vips::Error),
+
+    #[error("unsupported band count for clipboard: {0}")]
+    UnsupportedBands(u32),
 }
 
 pub struct ClipboardController {
@@ -40,16 +48,32 @@ impl ClipboardController {
         // This is accepted for this user-initiated operation that isn't used often to prevent the
         // code from getting more complex than needed.
         if let Some(path) = state.gallery.current() {
-            let rgba = ImageReader::open(path)?.decode()?.into_rgba8();
-            let (w, h) = rgba.dimensions();
+            let (size, data) = Self::load_image(path)?;
             self.clipboard.set().image(arboard::ImageData {
-                width: w as usize,
-                height: h as usize,
-                bytes: rgba.into_raw().into(),
+                width: size.w as usize,
+                height: size.h as usize,
+                bytes: data.into(),
             })?;
             return Ok(true);
         }
 
         Ok(false)
+    }
+
+    fn load_image(path: &Path) -> Result<(Size, Vec<u8>), ClipboardError> {
+        let image = VipsImage::from_file(path)?
+            .autorot()?
+            .colourspace(VipsInterpretation::VIPS_INTERPRETATION_sRGB)?
+            .cast(VipsBandFormat::VIPS_FORMAT_UCHAR)?;
+
+        let image = match image.bands() {
+            3 => image.bandjoin_const(&[255.0])?,
+            4 => image,
+            bands => return Err(ClipboardError::UnsupportedBands(bands)),
+        };
+
+        let size = Size::new(image.width(), image.height());
+        let bytes = image.write_to_memory()?;
+        Ok((size, bytes))
     }
 }
