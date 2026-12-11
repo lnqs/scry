@@ -2,21 +2,19 @@ mod clipboard_controller;
 mod image_controller;
 mod state;
 
-pub use clipboard_controller::{ClipboardController, ClipboardError};
+pub use clipboard_controller::ClipboardError;
 pub use state::AppState;
 
 use crate::AppError;
-use crate::app::image_controller::ImageController;
-use crate::app::image_controller::Motion;
 use crate::events::{Event, OverlayInteraction, ViewerInteraction};
 use crate::fs_ops::{is_valid_filename, rename_noreplace};
 use crate::fs_watcher::FilesystemEvent;
 use crate::geometry::{Position, Size};
 use crate::image_loader::{ImageLoadResult, ImageLoader};
 use crate::overlay::OverlayKind;
-use crate::ui::MouseArea;
-use crate::ui::RenderResult;
-use crate::ui::{PointerState, WidgetId};
+use crate::ui::{MouseArea, PointerState, RenderResult, WidgetId};
+use clipboard_controller::ClipboardController;
+use image_controller::{ImageController, Motion};
 use std::fs;
 use std::path::Path;
 use tui_input::InputRequest;

@@ -1,7 +1,7 @@
 mod button;
 mod checker_block;
 mod confirm_delete_dialog;
-pub mod effects;
+mod effects;
 mod help_dialog;
 mod image_pane;
 mod modal;
@@ -12,27 +12,27 @@ mod status_bar;
 mod text_input;
 mod theme;
 mod toaster;
-pub mod widget_id;
+mod widget_id;
 
-pub use crate::ui::mouse_area::MouseArea;
-pub use crate::ui::pointer::PointerState;
-pub use crate::ui::widget_id::WidgetId;
+pub use effects::Effects;
+pub use mouse_area::MouseArea;
+pub use pointer::PointerState;
+pub use widget_id::WidgetId;
 
-use crate::Effects;
 use crate::app::AppState;
 use crate::geometry::Size;
 use crate::overlay::OverlayKind;
-use crate::ui::checker_block::CheckerBlock;
-use crate::ui::confirm_delete_dialog::ConfirmDeleteDialog;
-use crate::ui::help_dialog::HelpDialog;
-use crate::ui::image_pane::{ImagePane, ImagePaneMode};
-use crate::ui::rename_dialog::RenameDialog;
-use crate::ui::status_bar::StatusBar;
-use crate::ui::theme::Theme;
-use crate::ui::toaster::Toaster;
+use checker_block::CheckerBlock;
+use confirm_delete_dialog::ConfirmDeleteDialog;
+use help_dialog::HelpDialog;
+use image_pane::{ImagePane, ImagePaneMode};
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect as RatatuiRect, Size as RatatuiSize};
+use rename_dialog::RenameDialog;
+use status_bar::StatusBar;
 use std::time::Duration;
+use theme::Theme;
+use toaster::Toaster;
 
 #[derive(Debug, thiserror::Error)]
 pub enum UiError {

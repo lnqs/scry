@@ -1,5 +1,5 @@
+use super::toaster::Toaster;
 use crate::overlay::OverlayPhase;
-use crate::ui::toaster::Toaster;
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;

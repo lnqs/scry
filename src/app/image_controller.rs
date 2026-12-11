@@ -1,4 +1,4 @@
-use crate::app::AppState;
+use super::AppState;
 use crate::image::{DecodeMode, ImageTag, SharedImage};
 use crate::image_cache::ImageCache;
 use crate::image_loader::{ImageLoadResult, ImageLoader, Priority};

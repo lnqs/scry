@@ -1,6 +1,6 @@
+use super::theme::Theme;
+use super::{MouseArea, RenderResult, WidgetId};
 use crate::image_state::ImageState;
-use crate::ui::theme::Theme;
-use crate::ui::{MouseArea, RenderResult, WidgetId};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Rect};
 use ratatui::text::Line;

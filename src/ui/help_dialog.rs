@@ -1,8 +1,8 @@
+use super::button::{Button, ButtonStyle};
+use super::modal::Modal;
+use super::theme::Theme;
+use super::{PointerState, RenderResult, WidgetId};
 use crate::keybindings::help_entries;
-use crate::ui::button::{Button, ButtonStyle};
-use crate::ui::modal::Modal;
-use crate::ui::theme::Theme;
-use crate::ui::{PointerState, RenderResult, WidgetId};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Rect, Size};
 use ratatui::widgets::Widget;

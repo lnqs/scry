@@ -1,5 +1,5 @@
+use super::widget_id::WidgetId;
 use crate::geometry::Position;
-pub use crate::ui::widget_id::WidgetId;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct PointerState {

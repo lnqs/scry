@@ -1,5 +1,5 @@
-use crate::ui::theme::Theme;
-use crate::ui::{MouseArea, PointerState, RenderResult, WidgetId};
+use super::theme::Theme;
+use super::{MouseArea, PointerState, RenderResult, WidgetId};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Rect};
 use ratatui::style::{Color, Style};

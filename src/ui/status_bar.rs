@@ -1,6 +1,6 @@
+use super::theme::Theme;
 use crate::image_state::ImageState;
 use crate::image_viewport::{ViewState, ZoomMode};
-use crate::ui::theme::Theme;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Style;

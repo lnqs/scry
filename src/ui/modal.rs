@@ -1,4 +1,4 @@
-use crate::ui::theme::Theme;
+use super::theme::Theme;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect, Size};
 use ratatui::text::Line;

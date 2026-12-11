@@ -17,21 +17,20 @@ mod terminal;
 mod ui;
 mod vips_formats;
 
-use crate::overlay::OverlayPhase;
-use crate::ui::RenderResult;
-use crate::ui::effects::Effects;
 use app::{App, AppAction, AppState};
 use events::Event;
 use fs_watcher::FilesystemWatcher;
 use futures_util::StreamExt;
 use geometry::Size;
 use image_loader::ImageLoader;
+use overlay::OverlayPhase;
 use ratatui::DefaultTerminal;
 use ratatui_image::picker::{Picker, ProtocolType};
 use signals::{JobControl, JobControlAction, Shutdown};
 use std::time::{Duration, Instant};
 use terminal::TerminalSession;
 use tokio::select;
+use ui::{Effects, RenderResult};
 use vips::VipsInstance;
 
 // We run 3 decode jobs in parallel anyway, additionally increasing this doesn't bring much
@@ -47,22 +46,22 @@ pub enum AppError {
     VipsInit(#[from] vips::Error),
 
     #[error(transparent)]
-    Terminal(#[from] crate::terminal::TerminalError),
+    Terminal(#[from] terminal::TerminalError),
 
     #[error(transparent)]
-    Gallery(#[from] crate::gallery::GalleryError),
+    Gallery(#[from] gallery::GalleryError),
 
     #[error(transparent)]
-    FilesystemWatcher(#[from] crate::fs_watcher::FilesystemWatcherError),
+    FilesystemWatcher(#[from] fs_watcher::FilesystemWatcherError),
 
     #[error(transparent)]
-    Ui(#[from] crate::ui::UiError),
+    Ui(#[from] ui::UiError),
 
     #[error(transparent)]
-    Clipboard(#[from] crate::app::ClipboardError),
+    Clipboard(#[from] app::ClipboardError),
 
     #[error(transparent)]
-    Signal(#[from] crate::signals::SignalError),
+    Signal(#[from] signals::SignalError),
 
     // terminal.draw and EventStream use this.
     #[error(transparent)]

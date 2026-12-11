@@ -7,15 +7,15 @@ use std::path::Path;
 use std::ptr;
 use std::sync::OnceLock;
 
-pub fn supported_suffixes() -> &'static HashSet<String> {
-    static SUFFIXES: OnceLock<HashSet<String>> = OnceLock::new();
-    SUFFIXES.get_or_init(calculate_supported_suffixes)
-}
-
 pub fn supports(path: &Path) -> bool {
     path.extension()
         .and_then(OsStr::to_str)
         .is_some_and(|ext| supported_suffixes().contains(&ext.to_ascii_lowercase()))
+}
+
+fn supported_suffixes() -> &'static HashSet<String> {
+    static SUFFIXES: OnceLock<HashSet<String>> = OnceLock::new();
+    SUFFIXES.get_or_init(calculate_supported_suffixes)
 }
 
 fn calculate_supported_suffixes() -> HashSet<String> {

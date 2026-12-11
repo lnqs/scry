@@ -1,5 +1,5 @@
+use super::theme::Theme;
 use crate::overlay::{Toast, ToastKind};
-use crate::ui::theme::Theme;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Alignment, Constraint, Rect};
 use ratatui::style::Style;

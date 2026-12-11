@@ -1,4 +1,4 @@
-use crate::app::AppState;
+use super::AppState;
 use arboard::Clipboard;
 use image::ImageReader;
 
