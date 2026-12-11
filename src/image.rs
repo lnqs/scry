@@ -16,16 +16,24 @@ pub type SharedImage = Rc<RefCell<Image>>;
 pub enum ImageError {
     #[error("failed to decode image: {0}")]
     Decode(#[source] Arc<vips::Error>),
+
     #[error("unsupported band count: {0}")]
     UnsupportedBands(u32),
+
     #[error("invalid image buffer")]
     InvalidBuffer,
+
     #[error("failed to read file metadata: {0}")]
     Metadata(#[source] Arc<std::io::Error>),
+
     #[error("failed to setup rendering format: {0}")]
     Protocol(#[source] Arc<ratatui_image::errors::Errors>),
+
     #[error("image size conversion error: {0}")]
     IntegerConversion(#[source] Arc<std::num::TryFromIntError>),
+
+    #[error("panic decoding: {0}")]
+    Panic(String),
 }
 
 impl ImageError {
@@ -36,6 +44,7 @@ impl ImageError {
             Self::Metadata(_) => "Couldn't read file",
             Self::Protocol(_) => "Couldn't display image in this terminal",
             Self::IntegerConversion(_) => "Failed to parse image size",
+            Self::Panic(_) => "Internal error while decoding image",
         }
     }
 }

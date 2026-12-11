@@ -1,7 +1,7 @@
-use crate::image::ImageTag;
-use crate::image::{DecodeMode, Image, ImageError};
+use crate::image::{DecodeMode, Image, ImageError, ImageTag};
 use ratatui_image::picker::Picker;
 use std::collections::{HashSet, VecDeque};
+use std::panic::catch_unwind;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
@@ -48,6 +48,26 @@ impl JobQueue {
 
     fn notify_finished(&mut self, tag: &ImageTag) {
         self.running.remove(tag);
+    }
+}
+
+struct RunningGuard {
+    job_queue: Arc<Mutex<JobQueue>>,
+    tag: ImageTag,
+}
+
+impl RunningGuard {
+    pub fn new(job_queue: Arc<Mutex<JobQueue>>, tag: ImageTag) -> Self {
+        Self { job_queue, tag }
+    }
+}
+
+impl Drop for RunningGuard {
+    fn drop(&mut self) {
+        self.job_queue
+            .lock()
+            .expect("loader job queue mutex poisoned")
+            .notify_finished(&self.tag);
     }
 }
 
@@ -147,22 +167,33 @@ impl ImageLoader {
             let tx = tx.clone();
 
             tokio::task::spawn_blocking(move || {
-                let result = ImageLoadResult {
-                    tag: job.tag.clone(),
-                    image: Image::new(
+                let _guard = RunningGuard::new(job_queue.clone(), job.tag.clone());
+
+                let image = match catch_unwind(|| {
+                    Image::new(
                         &picker,
                         &halfblock_picker,
                         &job.path,
                         &job.decode_mode,
                         job.tag.clone(),
-                    ),
+                    )
+                }) {
+                    Ok(result) => result,
+                    Err(panic) => {
+                        let message = panic
+                            .downcast_ref::<&str>()
+                            .copied()
+                            .map(str::to_owned)
+                            .or_else(|| panic.downcast_ref::<String>().cloned())
+                            .unwrap_or_else(|| "unknown panic".to_owned());
+                        Err(ImageError::Panic(message))
+                    }
                 };
-                let _ = tx.send(result);
 
-                job_queue
-                    .lock()
-                    .expect("loader job queue mutex poisoned")
-                    .notify_finished(&job.tag);
+                let _ = tx.send(ImageLoadResult {
+                    tag: job.tag.clone(),
+                    image,
+                });
 
                 ImageLoader::pump(&job_queue, &picker, &halfblock_picker, &tx);
             });
