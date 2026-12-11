@@ -1,7 +1,7 @@
 use super::widget_id::WidgetId;
 use crate::geometry::Position;
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PointerState {
     position: Position,
     left_pressed: bool,

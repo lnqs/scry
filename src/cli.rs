@@ -2,7 +2,7 @@ use clap::Parser;
 use std::path::PathBuf;
 
 /// Terminal image viewer
-#[derive(Parser)]
+#[derive(Debug, Parser)]
 #[command(version, about)]
 pub struct Args {
     /// Directory or image file to open

@@ -4,13 +4,13 @@ use crate::image::DecodeMode;
 const ZOOM_STEP: i32 = 10;
 const PAN_STEP: u32 = 16;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ZoomDirection {
     In,
     Out,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PanDirection {
     Left,
     Right,
@@ -18,6 +18,7 @@ pub enum PanDirection {
     Down,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ImageViewportUpdateContext {
     pub image_px: Size,
     pub area_cells: Size,
@@ -41,6 +42,7 @@ impl ImageViewportUpdateContext {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ImageViewportDecodeContext {
     pub area_cells: Size,
     pub font_size: Size,
@@ -55,14 +57,14 @@ impl ImageViewportDecodeContext {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ZoomMode {
     Fit,
     Original,
     Manual(u32),
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ViewState {
     zoom: ZoomMode,
     default_zoom: ZoomMode,

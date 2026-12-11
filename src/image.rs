@@ -5,16 +5,15 @@ use ratatui_image::{Resize, picker::Picker, protocol::Protocol};
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::SystemTime;
 use vips::{VipsBandFormat, VipsImage, VipsInterpretation, VipsSize};
 
 pub type SharedImage = Rc<Image>;
 
-#[derive(Debug, Clone, thiserror::Error)]
+#[derive(Debug, thiserror::Error)]
 pub enum ImageError {
     #[error("failed to decode image: {0}")]
-    Decode(#[source] Arc<vips::Error>),
+    Decode(#[from] vips::Error),
 
     #[error("unsupported band count: {0}")]
     UnsupportedBands(u32),
@@ -23,13 +22,13 @@ pub enum ImageError {
     InvalidBuffer,
 
     #[error("failed to read file metadata: {0}")]
-    Metadata(#[source] Arc<std::io::Error>),
+    Metadata(#[from] std::io::Error),
 
     #[error("failed to setup rendering format: {0}")]
-    Protocol(#[source] Arc<ratatui_image::errors::Errors>),
+    Protocol(#[from] ratatui_image::errors::Errors),
 
     #[error("image size conversion error: {0}")]
-    IntegerConversion(#[source] Arc<std::num::TryFromIntError>),
+    IntegerConversion(#[from] std::num::TryFromIntError),
 
     #[error("panic decoding: {0}")]
     Panic(String),
@@ -48,31 +47,7 @@ impl ImageError {
     }
 }
 
-impl From<vips::Error> for ImageError {
-    fn from(err: vips::Error) -> Self {
-        Self::Decode(Arc::new(err))
-    }
-}
-
-impl From<std::io::Error> for ImageError {
-    fn from(err: std::io::Error) -> Self {
-        Self::Metadata(Arc::new(err))
-    }
-}
-
-impl From<ratatui_image::errors::Errors> for ImageError {
-    fn from(err: ratatui_image::errors::Errors) -> Self {
-        Self::Protocol(Arc::new(err))
-    }
-}
-
-impl From<std::num::TryFromIntError> for ImageError {
-    fn from(err: std::num::TryFromIntError) -> Self {
-        Self::IntegerConversion(Arc::new(err))
-    }
-}
-
-#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ImageTag {
     path: PathBuf,
     mtime: SystemTime,
@@ -88,7 +63,7 @@ impl ImageTag {
             path: path.to_path_buf(),
             mtime: metadata.modified()?,
             file_size: metadata.len(),
-            decode_mode: decode_mode.clone(),
+            decode_mode: *decode_mode,
         })
     }
 
@@ -97,7 +72,7 @@ impl ImageTag {
     }
 }
 
-#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DecodeMode {
     Contain {
         max_px: Size,
@@ -110,7 +85,6 @@ pub enum DecodeMode {
     },
 }
 
-#[derive(Clone)]
 pub struct Image {
     tag: ImageTag,
     dimensions: Size,

@@ -1,7 +1,7 @@
 use super::widget_id::WidgetId;
 use crate::geometry::{Position, Rect};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MouseArea {
     id: WidgetId,
     area: Rect,

@@ -19,7 +19,7 @@ use std::fs;
 use std::path::Path;
 use tui_input::InputRequest;
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppAction {
     None,
     Redraw,

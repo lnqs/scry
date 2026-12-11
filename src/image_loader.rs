@@ -9,19 +9,20 @@ use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 const MAX_JOBS: usize = 3;
 
+#[derive(Debug)]
 struct QueuedJob {
     tag: ImageTag,
     path: PathBuf,
     decode_mode: DecodeMode,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Priority {
     Foreground,
     Prefetch,
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct JobQueue {
     foreground: VecDeque<QueuedJob>,
     prefetch: VecDeque<QueuedJob>,
@@ -71,7 +72,7 @@ impl Drop for RunningGuard {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct ImageLoadResult {
     pub tag: ImageTag,
     pub image: Result<Image, ImageError>,
@@ -128,7 +129,7 @@ impl ImageLoader {
         lane.push_back(QueuedJob {
             tag: tag.clone(),
             path: path.to_path_buf(),
-            decode_mode: decode_mode.clone(),
+            decode_mode: *decode_mode,
         });
 
         drop(queue);

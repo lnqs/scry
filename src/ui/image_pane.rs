@@ -9,7 +9,7 @@ use ratatui_image::Image;
 use std::sync::OnceLock;
 use std::time::Instant;
 
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ImagePaneMode {
     Full,
     Background,

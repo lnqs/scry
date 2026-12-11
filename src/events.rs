@@ -10,7 +10,7 @@ use crossterm::event::{Event as TerminalEvent, KeyEvent, MouseButton, MouseEvent
 use tui_input::InputRequest;
 use tui_input::backend::crossterm::to_input_request;
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub enum Event {
     RenderResult(RenderResult),
     PointerState(PointerState),
@@ -25,7 +25,7 @@ pub enum Event {
     None,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ViewerInteraction {
     Quit,
     Navigate(isize),
@@ -41,7 +41,7 @@ pub enum ViewerInteraction {
     Suspend,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OverlayInteraction {
     Close,
     Confirm,

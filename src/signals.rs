@@ -30,6 +30,7 @@ impl Shutdown {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JobControlAction {
     Suspend,
     Continue,

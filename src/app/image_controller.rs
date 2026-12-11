@@ -10,7 +10,7 @@ use std::rc::Rc;
 const PREFETCH_DEPTH_PRIMARY: isize = 5;
 const PREFETCH_DEPTH_SECONDARY: isize = 2;
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Motion {
     Navigate(isize),
     Zoom(ZoomDirection),
@@ -118,7 +118,7 @@ impl ImageController {
         };
 
         let decode_ctx = state.decode_mode_context();
-        let mut viewport = state.viewport.clone();
+        let mut viewport = state.viewport;
         viewport.on_navigate();
         let decode_mode = viewport.get_decode_mode(&decode_ctx);
         for step in range {
@@ -151,7 +151,7 @@ impl ImageController {
                 _ => 0..PREFETCH_DEPTH_SECONDARY,
             };
 
-            let mut view = state.viewport.clone();
+            let mut view = state.viewport;
             for _ in range {
                 match motion {
                     Motion::Zoom(direction) => view.update_zoom(direction, &update_ctx),

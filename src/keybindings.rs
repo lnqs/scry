@@ -2,13 +2,13 @@ use crate::events::{OverlayInteraction, ViewerInteraction};
 use crate::image_viewport::{PanDirection, ZoomDirection};
 use crossterm::event::{KeyCode, KeyModifiers};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Key {
     code: KeyCode,
     modifiers: KeyModifiers,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct KeyBinding {
     action: ViewerInteraction,
     keys: &'static [Key],
