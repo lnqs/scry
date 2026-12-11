@@ -6,6 +6,12 @@ use image::ImageReader;
 pub enum ClipboardError {
     #[error(transparent)]
     Clipboard(#[from] arboard::Error),
+
+    #[error(transparent)]
+    Image(#[from] image::ImageError),
+
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
 }
 
 pub struct ClipboardController {
@@ -29,7 +35,10 @@ impl ClipboardController {
         Ok(false)
     }
 
-    pub fn copy_image(&mut self, state: &AppState) -> Result<bool, Box<dyn std::error::Error>> {
+    pub fn copy_image(&mut self, state: &AppState) -> Result<bool, ClipboardError> {
+        // Copying the image data synchronously might block the event loop for a short while.
+        // This is accepted for this user-initiated operation that isn't used often to prevent the
+        // code from getting more complex than needed.
         if let Some(path) = state.gallery.current() {
             let rgba = ImageReader::open(path)?.decode()?.into_rgba8();
             let (w, h) = rgba.dimensions();
