@@ -143,10 +143,13 @@ impl Image {
         let dimensions = Size::new(native_image.width(), native_image.height());
 
         let decoded = Self::decode(native_image, source, decode_mode)?;
-        let (image, memory_usage) = Self::convert_pixels(decoded)?;
+        let (image, pixel_len) = Self::convert_pixels(decoded)?;
 
         let protocol = Self::create_protocol(picker, image.clone())?;
         let halfblock_protocol = Self::create_protocol(halfblock_picker, image)?;
+
+        let memory_usage = Self::protocol_bytes(&protocol, pixel_len)
+            + Self::protocol_bytes(&halfblock_protocol, pixel_len);
 
         Ok(Self {
             dimensions,
@@ -221,7 +224,7 @@ impl Image {
         let bands = image.bands();
 
         let pixel_data = image.write_to_memory()?;
-        let memory_usage = pixel_data.len();
+        let pixel_len = pixel_data.len();
 
         let image = match bands {
             3 => {
@@ -239,7 +242,7 @@ impl Image {
             bands => return Err(ImageError::UnsupportedBands(bands)),
         };
 
-        Ok((image, memory_usage))
+        Ok((image, pixel_len))
     }
 
     fn create_protocol(picker: &Picker, image: DynamicImage) -> Result<Protocol, ImageError> {
@@ -251,5 +254,20 @@ impl Image {
         );
 
         Ok(picker.new_protocol(image, cells, Resize::Fit(None))?)
+    }
+
+    fn protocol_bytes(protocol: &Protocol, source_pixel_bytes: usize) -> usize {
+        match protocol {
+            Protocol::Sixel(s) => s.data.len(),
+            Protocol::ITerm2(i) => i.data.len(),
+            Protocol::Halfblocks(_) => {
+                let RatatuiSize { width, height } = protocol.size();
+                usize::from(width)
+                    * usize::from(height)
+                    * std::mem::size_of::<ratatui_image::protocol::halfblocks::HalfBlock>()
+            }
+            // Kitty keeps a private transmit String without a public len
+            Protocol::Kitty(_) => source_pixel_bytes,
+        }
     }
 }
