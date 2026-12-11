@@ -61,8 +61,7 @@ impl<'a> StatusBar<'a> {
 
     pub fn dimensions(&self) -> Cow<'_, str> {
         if let ImageState::Ready(image) | ImageState::Updating(image, _) = self.image {
-            let borrowed_image = image.borrow();
-            let dimensions = borrowed_image.dimensions();
+            let dimensions = image.dimensions();
             return Cow::Owned(format!("{dimensions} px"));
         };
 
@@ -71,11 +70,7 @@ impl<'a> StatusBar<'a> {
 
     pub fn size(&self) -> Cow<'_, str> {
         if let ImageState::Ready(image) | ImageState::Updating(image, _) = self.image {
-            let borrowed_image = image.borrow();
-            return Cow::Owned(humansize::format_size(
-                borrowed_image.file_size(),
-                humansize::BINARY,
-            ));
+            return Cow::Owned(humansize::format_size(image.file_size(), humansize::BINARY));
         };
 
         Cow::Borrowed("")

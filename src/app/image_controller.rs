@@ -4,7 +4,6 @@ use crate::image_cache::ImageCache;
 use crate::image_loader::{ImageLoadResult, ImageLoader, Priority};
 use crate::image_state::ImageState;
 use crate::image_viewport::{PanDirection, ZoomDirection};
-use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -63,7 +62,7 @@ impl ImageController {
 
                 match state.image {
                     ImageState::Ready(ref image) | ImageState::Updating(ref image, _)
-                        if image.borrow().tag().path() == tag.path() =>
+                        if image.tag().path() == tag.path() =>
                     {
                         ImageState::Updating(image.clone(), tag)
                     }
@@ -83,7 +82,7 @@ impl ImageController {
     ) -> Option<ImageState> {
         match result.image {
             Ok(image) => {
-                let shared_image = Rc::new(RefCell::new(image));
+                let shared_image = Rc::new(image);
                 self.image_cache
                     .put(result.tag.clone(), shared_image.clone());
 
@@ -134,7 +133,7 @@ impl ImageController {
             return;
         };
 
-        let update_ctx = state.view_update_context(image.borrow().dimensions());
+        let update_ctx = state.view_update_context(image.dimensions());
         let decode_ctx = state.decode_mode_context();
 
         let motions = [

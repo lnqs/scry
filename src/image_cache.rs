@@ -24,7 +24,7 @@ impl ImageCache {
     }
 
     pub fn put(&mut self, key: ImageTag, image: SharedImage) {
-        let memory_usage = image.borrow().memory_usage();
+        let memory_usage = image.memory_usage();
 
         // Don't cache individual images larger than the budget.
         if memory_usage > CACHE_SIZE_MAX_MEMORY {

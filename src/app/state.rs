@@ -131,7 +131,7 @@ impl AppState {
 
     pub fn zoom(&mut self, direction: ZoomDirection) -> bool {
         if let ImageState::Ready(ref image) = self.image {
-            let ctx = self.view_update_context(image.borrow().dimensions());
+            let ctx = self.view_update_context(image.dimensions());
             self.viewport.update_zoom(direction, &ctx);
             return true;
         }
@@ -140,7 +140,7 @@ impl AppState {
 
     pub fn pan(&mut self, direction: PanDirection) -> bool {
         if let ImageState::Ready(ref image) = self.image {
-            let ctx = self.view_update_context(image.borrow().dimensions());
+            let ctx = self.view_update_context(image.dimensions());
             self.viewport.pan(direction, &ctx);
             return true;
         }
@@ -149,7 +149,7 @@ impl AppState {
 
     pub fn pan_by(&mut self, dx: i32, dy: i32) -> bool {
         if let ImageState::Ready(image) | ImageState::Updating(image, _) = &self.image {
-            let ctx = self.view_update_context(image.borrow().dimensions());
+            let ctx = self.view_update_context(image.dimensions());
             self.viewport.pan_by(dx, dy, &ctx);
             return true;
         };

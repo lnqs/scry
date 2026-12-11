@@ -60,10 +60,9 @@ impl Widget for ImagePane<'_> {
                 buf,
             ),
             ImageState::Ready(image) | ImageState::Updating(image, _) => {
-                let borrowed_image = image.borrow();
                 let protocol = match self.mode {
-                    ImagePaneMode::Full => borrowed_image.protocol(),
-                    ImagePaneMode::Background => borrowed_image.halfblock_protocol(),
+                    ImagePaneMode::Full => image.protocol(),
+                    ImagePaneMode::Background => image.halfblock_protocol(),
                 };
                 let size = protocol.size();
                 let image_widget = Image::new(protocol);
