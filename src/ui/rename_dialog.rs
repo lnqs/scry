@@ -1,5 +1,5 @@
 use crate::ui::button::{Button, ButtonStyle};
-use crate::ui::overlay::Overlay;
+use crate::ui::modal::Modal;
 use crate::ui::text_input::TextInput;
 use crate::ui::theme::Theme;
 use crate::ui::{PointerState, RenderResult, WidgetId};
@@ -26,7 +26,7 @@ impl<'a> RenameDialog<'a> {
 
     pub fn register_mouse_areas(&self, render_result: &mut RenderResult, area: Rect) {
         let overlay_area = Self::overlay_area(area);
-        let action_areas = Overlay::action_areas(overlay_area, 2);
+        let action_areas = Modal::action_areas(overlay_area, 2);
         let cancel_button = self.cancel_button();
         let confirm_button = self.confirm_button();
         cancel_button.register_mouse_area(render_result, action_areas[0]);
@@ -35,7 +35,7 @@ impl<'a> RenameDialog<'a> {
 
     pub fn cursor_position(&self, area: Rect) -> Position {
         let overlay_area = Self::overlay_area(area);
-        let overlay = Overlay::new(self.theme);
+        let overlay = Modal::new(self.theme);
         let inner = overlay.inner(overlay_area);
         let centered = inner.centered(Constraint::Percentage(100), Constraint::Length(3));
         TextInput::cursor_position(self.input, centered)
@@ -62,20 +62,20 @@ impl<'a> RenameDialog<'a> {
     }
 
     fn overlay_area(area: Rect) -> Rect {
-        Overlay::centered_area(area, Size::new(40, 10))
+        Modal::centered_area(area, Size::new(40, 10))
     }
 }
 
 impl Widget for RenameDialog<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let overlay_area = Self::overlay_area(area);
-        let overlay = Overlay::new(self.theme).title("Rename");
+        let overlay = Modal::new(self.theme).title("Rename");
         let inner = overlay.inner(overlay_area);
 
         let text_input = TextInput::new(self.theme, self.input);
         let centered = inner.centered(Constraint::Percentage(100), Constraint::Length(3));
 
-        let action_areas = Overlay::action_areas(overlay_area, 2);
+        let action_areas = Modal::action_areas(overlay_area, 2);
         let cancel_button = self.cancel_button();
         let confirm_button = self.confirm_button();
 

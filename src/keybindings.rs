@@ -1,27 +1,6 @@
-use crate::view::{PanDirection, ZoomDirection};
+use crate::events::{OverlayInteraction, ViewerInteraction};
+use crate::image_viewport::{PanDirection, ZoomDirection};
 use crossterm::event::{KeyCode, KeyModifiers};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ViewerInteraction {
-    Quit,
-    Navigate(isize),
-    CycleZoomMode,
-    TogglePreserveZoom,
-    Zoom(ZoomDirection),
-    Pan(PanDirection),
-    Help,
-    Delete,
-    Rename,
-    CopyPath,
-    CopyPixels,
-    Suspend,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum OverlayInteraction {
-    Close,
-    Confirm,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct Key {

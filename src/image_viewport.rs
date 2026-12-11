@@ -18,13 +18,13 @@ pub enum PanDirection {
     Down,
 }
 
-pub struct ViewUpdateContext {
+pub struct ImageViewportUpdateContext {
     pub image_px: Size,
     pub area_cells: Size,
     pub font_size: Size,
 }
 
-impl ViewUpdateContext {
+impl ImageViewportUpdateContext {
     pub fn max_px(&self) -> Size {
         Size::new(
             self.font_size.w * self.area_cells.w,
@@ -41,12 +41,12 @@ impl ViewUpdateContext {
     }
 }
 
-pub struct DecodeModeContext {
+pub struct ImageViewportDecodeContext {
     pub area_cells: Size,
     pub font_size: Size,
 }
 
-impl DecodeModeContext {
+impl ImageViewportDecodeContext {
     pub fn max_px(&self) -> Size {
         Size::new(
             self.font_size.w * self.area_cells.w,
@@ -80,7 +80,7 @@ impl ViewState {
         }
     }
 
-    pub fn get_decode_mode(&self, ctx: &DecodeModeContext) -> DecodeMode {
+    pub fn get_decode_mode(&self, ctx: &ImageViewportDecodeContext) -> DecodeMode {
         let max_px = ctx.max_px();
 
         match self.zoom {
@@ -102,7 +102,7 @@ impl ViewState {
         self.zoom
     }
 
-    pub fn pan(&mut self, direction: PanDirection, ctx: &ViewUpdateContext) {
+    pub fn pan(&mut self, direction: PanDirection, ctx: &ImageViewportUpdateContext) {
         let scale = self.scale(ctx);
 
         let scaled = ctx.image_px.scaled(scale);
@@ -122,7 +122,7 @@ impl ViewState {
         self.pan.y = self.pan.y.min(max_y);
     }
 
-    pub fn pan_by(&mut self, dx: i32, dy: i32, ctx: &ViewUpdateContext) {
+    pub fn pan_by(&mut self, dx: i32, dy: i32, ctx: &ImageViewportUpdateContext) {
         let scaled = ctx.image_px.scaled(self.scale(ctx));
         let max_px = ctx.max_px();
         let max_x = scaled.w.saturating_sub(max_px.w);
@@ -153,7 +153,7 @@ impl ViewState {
         self.preserve_manual_zoom.toggle();
     }
 
-    pub fn update_zoom(&mut self, direction: ZoomDirection, ctx: &ViewUpdateContext) {
+    pub fn update_zoom(&mut self, direction: ZoomDirection, ctx: &ImageViewportUpdateContext) {
         let sign = match direction {
             ZoomDirection::In => 1,
             ZoomDirection::Out => -1,
@@ -171,7 +171,7 @@ impl ViewState {
         self.pan.y = 0;
     }
 
-    fn scale(&self, ctx: &ViewUpdateContext) -> u32 {
+    fn scale(&self, ctx: &ImageViewportUpdateContext) -> u32 {
         match self.zoom {
             ZoomMode::Fit => ctx.fit_scale(),
             ZoomMode::Original => 100,

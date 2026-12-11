@@ -4,7 +4,9 @@ mod confirm_delete_dialog;
 pub mod effects;
 mod help_dialog;
 mod image_pane;
-mod overlay;
+mod modal;
+mod mouse_area;
+mod pointer;
 mod rename_dialog;
 mod status_bar;
 mod text_input;
@@ -12,9 +14,13 @@ mod theme;
 mod toaster;
 pub mod widget_id;
 
+pub use crate::ui::mouse_area::MouseArea;
+pub use crate::ui::pointer::PointerState;
+pub use crate::ui::widget_id::WidgetId;
+
 use crate::Effects;
 use crate::app::AppState;
-use crate::geometry::{Position, Rect, Size};
+use crate::geometry::Size;
 use crate::overlay::OverlayKind;
 use crate::ui::checker_block::CheckerBlock;
 use crate::ui::confirm_delete_dialog::ConfirmDeleteDialog;
@@ -24,7 +30,6 @@ use crate::ui::rename_dialog::RenameDialog;
 use crate::ui::status_bar::StatusBar;
 use crate::ui::theme::Theme;
 use crate::ui::toaster::Toaster;
-pub use crate::ui::widget_id::WidgetId;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect as RatatuiRect, Size as RatatuiSize};
 use std::time::Duration;
@@ -33,27 +38,6 @@ use std::time::Duration;
 pub enum UiError {
     #[error(transparent)]
     IntegerConversion(#[from] std::num::TryFromIntError),
-}
-
-// TODO: Should we move this somewhere else?
-#[derive(Debug, Clone)]
-pub struct MouseArea {
-    id: WidgetId,
-    area: Rect,
-}
-
-impl MouseArea {
-    pub fn new(id: WidgetId, area: Rect) -> Self {
-        Self { id, area }
-    }
-
-    pub fn id(&self) -> &WidgetId {
-        &self.id
-    }
-
-    pub fn contains(&self, position: &Position) -> bool {
-        self.area.contains(position)
-    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -80,36 +64,6 @@ impl RenderResult {
 
     fn push_mouse_area(&mut self, mouse_area: MouseArea) {
         self.mouse_areas.push(mouse_area);
-    }
-}
-
-// TODO: Should we move this somewhere else?
-#[derive(Debug, Clone, Copy, Default)]
-pub struct PointerState {
-    position: Position,
-    left_pressed: bool,
-    hovered_area: Option<WidgetId>,
-}
-
-impl PointerState {
-    pub fn new(position: Position, left_pressed: bool, hovered_area: Option<WidgetId>) -> Self {
-        Self {
-            position,
-            left_pressed,
-            hovered_area,
-        }
-    }
-
-    pub fn position(&self) -> &Position {
-        &self.position
-    }
-
-    pub fn left_pressed(&self) -> bool {
-        self.left_pressed
-    }
-
-    pub fn hovered_area(&self) -> &Option<WidgetId> {
-        &self.hovered_area
     }
 }
 
@@ -157,7 +111,7 @@ pub fn render(
         state.overlay.is_some(),
         state.gallery.current(),
         &state.image,
-        &state.view_state,
+        &state.viewport,
         (state.gallery.index(), state.gallery.len()),
     );
     frame.render_widget(status_bar, layout.status_bar);

@@ -3,17 +3,16 @@ mod image_controller;
 mod state;
 
 pub use clipboard_controller::{ClipboardController, ClipboardError};
-pub use state::{AppState, ImageView};
+pub use state::AppState;
 
 use crate::AppError;
 use crate::app::image_controller::ImageController;
 use crate::app::image_controller::Motion;
-use crate::events::Event;
+use crate::events::{Event, OverlayInteraction, ViewerInteraction};
 use crate::fs_ops::{is_valid_filename, rename_noreplace};
 use crate::fs_watcher::FilesystemEvent;
 use crate::geometry::{Position, Size};
 use crate::image_loader::{ImageLoadResult, ImageLoader};
-use crate::keybindings::{OverlayInteraction, ViewerInteraction};
 use crate::overlay::OverlayKind;
 use crate::ui::MouseArea;
 use crate::ui::RenderResult;

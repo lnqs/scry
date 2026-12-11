@@ -1,5 +1,5 @@
 use crate::ui::button::{Button, ButtonStyle};
-use crate::ui::overlay::Overlay;
+use crate::ui::modal::Modal;
 use crate::ui::theme::Theme;
 use crate::ui::{PointerState, RenderResult, WidgetId};
 use ratatui::buffer::Buffer;
@@ -28,7 +28,7 @@ impl<'a> ConfirmDeleteDialog<'a> {
 
     pub fn register_mouse_areas(&self, render_result: &mut RenderResult, area: Rect) {
         let overlay_area = Self::overlay_area(area);
-        let action_areas = Overlay::action_areas(overlay_area, 2);
+        let action_areas = Modal::action_areas(overlay_area, 2);
         let cancel_button = self.cancel_button();
         let confirm_button = self.confirm_button();
         cancel_button.register_mouse_area(render_result, action_areas[0]);
@@ -56,14 +56,14 @@ impl<'a> ConfirmDeleteDialog<'a> {
     }
 
     fn overlay_area(area: Rect) -> Rect {
-        Overlay::centered_area(area, Size::new(40, 10))
+        Modal::centered_area(area, Size::new(40, 10))
     }
 }
 
 impl Widget for ConfirmDeleteDialog<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let overlay_area = Self::overlay_area(area);
-        let overlay = Overlay::new(self.theme).title("Delete");
+        let overlay = Modal::new(self.theme).title("Delete");
         let inner = overlay.inner(overlay_area);
 
         let text = vec![Line::from(vec![
@@ -83,7 +83,7 @@ impl Widget for ConfirmDeleteDialog<'_> {
         let lines = u16::try_from(paragraph.line_count(inner.width)).unwrap_or(u16::MAX);
         let centered = inner.centered(Constraint::Percentage(100), Constraint::Length(lines | 1));
 
-        let action_areas = Overlay::action_areas(overlay_area, 2);
+        let action_areas = Modal::action_areas(overlay_area, 2);
         let cancel_button = self.cancel_button();
         let confirm_button = self.confirm_button();
 

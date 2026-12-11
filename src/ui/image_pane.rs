@@ -1,4 +1,4 @@
-use crate::app::ImageView;
+use crate::image_state::ImageState;
 use crate::ui::theme::Theme;
 use crate::ui::{MouseArea, RenderResult, WidgetId};
 use ratatui::buffer::Buffer;
@@ -18,12 +18,12 @@ pub enum ImagePaneMode {
 #[derive(Debug)]
 pub struct ImagePane<'a> {
     theme: Theme,
-    image: &'a ImageView,
+    image: &'a ImageState,
     mode: ImagePaneMode,
 }
 
 impl<'a> ImagePane<'a> {
-    pub fn new(theme: Theme, image: &'a ImageView, mode: ImagePaneMode) -> Self {
+    pub fn new(theme: Theme, image: &'a ImageState, mode: ImagePaneMode) -> Self {
         Self { theme, image, mode }
     }
 
@@ -53,13 +53,13 @@ impl<'a> ImagePane<'a> {
 impl Widget for ImagePane<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         match self.image {
-            ImageView::Empty => self.render_centered_message("No Image", area, buf),
-            ImageView::Loading(_) => self.render_centered_message(
+            ImageState::Empty => self.render_centered_message("No Image", area, buf),
+            ImageState::Loading(_) => self.render_centered_message(
                 format!("{} Loading...", Self::loading_spinner()),
                 area,
                 buf,
             ),
-            ImageView::Ready(image) | ImageView::Updating(image, _) => {
+            ImageState::Ready(image) | ImageState::Updating(image, _) => {
                 let borrowed_image = image.borrow();
                 let protocol = match self.mode {
                     ImagePaneMode::Full => borrowed_image.protocol(),
@@ -76,7 +76,7 @@ impl Widget for ImagePane<'_> {
                     buf,
                 );
             }
-            ImageView::Failed(error) => {
+            ImageState::Failed(error) => {
                 self.render_centered_message(error.user_message(), area, buf)
             }
         };

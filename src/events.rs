@@ -1,12 +1,10 @@
 use crate::fs_watcher::FilesystemEvent;
 use crate::geometry::Position;
 use crate::image_loader::ImageLoadResult;
-use crate::keybindings::{
-    OverlayInteraction, ViewerInteraction, modal_interaction, viewer_interaction,
-};
+use crate::image_viewport::{PanDirection, ZoomDirection};
+use crate::keybindings::{modal_interaction, viewer_interaction};
 use crate::overlay::Overlay;
 use crate::ui::{MouseArea, PointerState, RenderResult};
-use crate::view::ZoomDirection;
 use crossterm::event::KeyModifiers;
 use crossterm::event::{Event as TerminalEvent, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use tui_input::InputRequest;
@@ -25,6 +23,28 @@ pub enum Event {
     ToastExpired,
     Tick,
     None,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ViewerInteraction {
+    Quit,
+    Navigate(isize),
+    CycleZoomMode,
+    TogglePreserveZoom,
+    Zoom(ZoomDirection),
+    Pan(PanDirection),
+    Help,
+    Delete,
+    Rename,
+    CopyPath,
+    CopyPixels,
+    Suspend,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OverlayInteraction {
+    Close,
+    Confirm,
 }
 
 impl Event {

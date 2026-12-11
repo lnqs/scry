@@ -1,6 +1,6 @@
-use crate::app::ImageView;
+use crate::image_state::ImageState;
+use crate::image_viewport::{ViewState, ZoomMode};
 use crate::ui::theme::Theme;
-use crate::view::{ViewState, ZoomMode};
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Style;
@@ -14,7 +14,7 @@ pub struct StatusBar<'a> {
     theme: Theme,
     dim: bool,
     path: Option<&'a Path>,
-    image: &'a ImageView,
+    image: &'a ImageState,
     view_state: &'a ViewState,
     position: (usize, usize),
 }
@@ -24,7 +24,7 @@ impl<'a> StatusBar<'a> {
         theme: Theme,
         dim: bool,
         path: Option<&'a Path>,
-        image: &'a ImageView,
+        image: &'a ImageState,
         view_state: &'a ViewState,
         position: (usize, usize),
     ) -> Self {
@@ -60,7 +60,7 @@ impl<'a> StatusBar<'a> {
     }
 
     pub fn dimensions(&self) -> Cow<'_, str> {
-        if let ImageView::Ready(image) | ImageView::Updating(image, _) = self.image {
+        if let ImageState::Ready(image) | ImageState::Updating(image, _) = self.image {
             let borrowed_image = image.borrow();
             let dimensions = borrowed_image.dimensions();
             return Cow::Owned(format!("{dimensions} px"));
@@ -70,7 +70,7 @@ impl<'a> StatusBar<'a> {
     }
 
     pub fn size(&self) -> Cow<'_, str> {
-        if let ImageView::Ready(image) | ImageView::Updating(image, _) = self.image {
+        if let ImageState::Ready(image) | ImageState::Updating(image, _) = self.image {
             let borrowed_image = image.borrow();
             return Cow::Owned(humansize::format_size(
                 borrowed_image.file_size(),

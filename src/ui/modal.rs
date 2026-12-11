@@ -8,12 +8,12 @@ use std::rc::Rc;
 static PADDING: Padding = Padding::new(2, 2, 1, 0);
 
 #[derive(Debug)]
-pub struct Overlay<'a> {
+pub struct Modal<'a> {
     theme: Theme,
     title: Line<'a>,
 }
 
-impl<'a> Overlay<'a> {
+impl<'a> Modal<'a> {
     pub fn new(theme: Theme) -> Self {
         Self {
             theme,
@@ -65,7 +65,7 @@ impl<'a> Overlay<'a> {
     }
 }
 
-impl Widget for Overlay<'_> {
+impl Widget for Modal<'_> {
     fn render(self, area: Rect, buf: &mut Buffer) {
         let block = Block::default()
             .title(self.title)

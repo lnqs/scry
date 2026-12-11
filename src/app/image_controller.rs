@@ -1,11 +1,9 @@
 use crate::app::AppState;
-use crate::app::ImageView;
-use crate::image::{DecodeMode, ImageTag};
+use crate::image::{DecodeMode, ImageTag, SharedImage};
 use crate::image_cache::ImageCache;
-use crate::image_cache::SharedImage;
-use crate::image_loader::ImageLoadResult;
-use crate::image_loader::{ImageLoader, Priority};
-use crate::view::{PanDirection, ZoomDirection};
+use crate::image_loader::{ImageLoadResult, ImageLoader, Priority};
+use crate::image_state::ImageState;
+use crate::image_viewport::{PanDirection, ZoomDirection};
 use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
@@ -35,41 +33,41 @@ impl ImageController {
         }
     }
 
-    pub fn update_images(&mut self, state: &AppState, cause: Option<Motion>) -> ImageView {
+    pub fn update_images(&mut self, state: &AppState, cause: Option<Motion>) -> ImageState {
         if cause.is_some() {
             self.last_motion = cause;
         }
         self.image_loader.clear_queue();
 
         let Some(path) = state.gallery.current().map(Path::to_path_buf) else {
-            return ImageView::Empty;
+            return ImageState::Empty;
         };
 
         let ctx = state.decode_mode_context();
-        let decode_mode = state.view_state.get_decode_mode(&ctx);
+        let decode_mode = state.viewport.get_decode_mode(&ctx);
         let tag = match ImageTag::from_path(&path, &decode_mode) {
             Ok(tag) => tag,
             Err(error) => {
-                return ImageView::Failed(error);
+                return ImageState::Failed(error);
             }
         };
 
         let view = match self.image_cache.get(&tag) {
             Some(image) => {
                 self.prefetch_view_variants(image.clone(), state);
-                ImageView::Ready(image.clone())
+                ImageState::Ready(image.clone())
             }
             None => {
                 self.image_loader
                     .request(&tag, Priority::Foreground, &path, &decode_mode);
 
                 match state.image {
-                    ImageView::Ready(ref image) | ImageView::Updating(ref image, _)
+                    ImageState::Ready(ref image) | ImageState::Updating(ref image, _)
                         if image.borrow().tag().path() == tag.path() =>
                     {
-                        ImageView::Updating(image.clone(), tag)
+                        ImageState::Updating(image.clone(), tag)
                     }
-                    _ => ImageView::Loading(tag),
+                    _ => ImageState::Loading(tag),
                 }
             }
         };
@@ -82,27 +80,27 @@ impl ImageController {
         &mut self,
         result: ImageLoadResult,
         state: &AppState,
-    ) -> Option<ImageView> {
+    ) -> Option<ImageState> {
         match result.image {
             Ok(image) => {
                 let shared_image = Rc::new(RefCell::new(image));
                 self.image_cache
                     .put(result.tag.clone(), shared_image.clone());
 
-                if let ImageView::Loading(ref tag) | ImageView::Updating(_, ref tag) = state.image
+                if let ImageState::Loading(ref tag) | ImageState::Updating(_, ref tag) = state.image
                     && *tag == result.tag
                 {
                     self.prefetch_view_variants(shared_image.clone(), state);
-                    Some(ImageView::Ready(shared_image.clone()))
+                    Some(ImageState::Ready(shared_image.clone()))
                 } else {
                     None
                 }
             }
             Err(error) => {
-                if let ImageView::Loading(ref tag) | ImageView::Updating(_, ref tag) = state.image
+                if let ImageState::Loading(ref tag) | ImageState::Updating(_, ref tag) = state.image
                     && *tag == result.tag
                 {
-                    Some(ImageView::Failed(error))
+                    Some(ImageState::Failed(error))
                 } else {
                     None
                 }
@@ -121,9 +119,9 @@ impl ImageController {
         };
 
         let decode_ctx = state.decode_mode_context();
-        let mut view_state = state.view_state.clone();
-        view_state.on_navigate();
-        let decode_mode = view_state.get_decode_mode(&decode_ctx);
+        let mut viewport = state.viewport.clone();
+        viewport.on_navigate();
+        let decode_mode = viewport.get_decode_mode(&decode_ctx);
         for step in range {
             if let Some(path) = state.gallery.peek_at_offset(step).map(Path::to_path_buf) {
                 self.prefetch(&path, &decode_mode);
@@ -154,7 +152,7 @@ impl ImageController {
                 _ => 0..PREFETCH_DEPTH_SECONDARY,
             };
 
-            let mut view = state.view_state.clone();
+            let mut view = state.viewport.clone();
             for _ in range {
                 match motion {
                     Motion::Zoom(direction) => view.update_zoom(direction, &update_ctx),

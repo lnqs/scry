@@ -2,11 +2,15 @@ use crate::geometry::{Position, Size};
 use image::{DynamicImage, ImageBuffer, Rgb, Rgba};
 use ratatui::layout::Size as RatatuiSize;
 use ratatui_image::{Resize, picker::Picker, protocol::Protocol};
+use std::cell::RefCell;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::SystemTime;
 use vips::{VipsBandFormat, VipsImage, VipsInterpretation, VipsSize};
+
+pub type SharedImage = Rc<RefCell<Image>>;
 
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum ImageError {

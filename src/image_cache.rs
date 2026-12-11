@@ -1,14 +1,9 @@
-use crate::image::Image;
-use crate::image::ImageTag;
+use crate::image::{ImageTag, SharedImage};
 use lru::LruCache;
-use std::cell::RefCell;
 use std::num::NonZero;
-use std::rc::Rc;
 
 const CACHE_SIZE_MAX_ITEMS: usize = 128;
 const CACHE_SIZE_MAX_MEMORY: usize = 256 * 1024 * 1024;
-
-pub type SharedImage = Rc<RefCell<Image>>;
 
 struct CachedImage {
     image: SharedImage,

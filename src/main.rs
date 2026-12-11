@@ -8,12 +8,13 @@ mod geometry;
 mod image;
 mod image_cache;
 mod image_loader;
+mod image_state;
+mod image_viewport;
 mod keybindings;
 mod overlay;
 mod signals;
 mod terminal;
 mod ui;
-mod view;
 mod vips_formats;
 
 use crate::overlay::OverlayPhase;
