@@ -80,22 +80,17 @@ pub struct ImageLoadResult {
 
 pub struct ImageLoader {
     picker: Arc<Picker>,
-    halfblock_picker: Arc<Picker>,
     job_queue: Arc<Mutex<JobQueue>>,
     result_tx: UnboundedSender<ImageLoadResult>,
 }
 
 impl ImageLoader {
-    pub fn new(
-        picker: Picker,
-        halfblock_picker: Picker,
-    ) -> (Self, UnboundedReceiver<ImageLoadResult>) {
+    pub fn new(picker: Picker) -> (Self, UnboundedReceiver<ImageLoadResult>) {
         let (result_tx, result_rx) = unbounded_channel::<ImageLoadResult>();
 
         (
             Self {
                 picker: Arc::new(picker),
-                halfblock_picker: Arc::new(halfblock_picker),
                 job_queue: Arc::new(Mutex::new(JobQueue::default())),
                 result_tx,
             },
@@ -133,12 +128,7 @@ impl ImageLoader {
         });
 
         drop(queue);
-        ImageLoader::pump(
-            &self.job_queue,
-            &self.picker,
-            &self.halfblock_picker,
-            &self.result_tx,
-        );
+        ImageLoader::pump(&self.job_queue, &self.picker, &self.result_tx);
     }
 
     pub fn clear_queue(&mut self) {
@@ -154,7 +144,6 @@ impl ImageLoader {
     fn pump(
         job_queue: &Arc<Mutex<JobQueue>>,
         picker: &Arc<Picker>,
-        halfblock_picker: &Arc<Picker>,
         tx: &UnboundedSender<ImageLoadResult>,
     ) {
         while let Some(job) = job_queue
@@ -164,20 +153,13 @@ impl ImageLoader {
         {
             let job_queue = job_queue.clone();
             let picker = picker.clone();
-            let halfblock_picker = halfblock_picker.clone();
             let tx = tx.clone();
 
             tokio::task::spawn_blocking(move || {
                 let running_guard = RunningGuard::new(job_queue.clone(), job.tag.clone());
 
                 let image = match catch_unwind(|| {
-                    Image::new(
-                        &picker,
-                        &halfblock_picker,
-                        &job.path,
-                        &job.decode_mode,
-                        job.tag.clone(),
-                    )
+                    Image::new(&picker, &job.path, &job.decode_mode, job.tag.clone())
                 }) {
                     Ok(result) => result,
                     Err(panic) => {
@@ -197,7 +179,7 @@ impl ImageLoader {
                 });
 
                 drop(running_guard);
-                ImageLoader::pump(&job_queue, &picker, &halfblock_picker, &tx);
+                ImageLoader::pump(&job_queue, &picker, &tx);
             });
         }
     }

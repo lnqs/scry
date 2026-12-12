@@ -25,7 +25,7 @@ use crate::overlay::OverlayKind;
 use checker_block::CheckerBlock;
 use confirm_delete_dialog::ConfirmDeleteDialog;
 use help_dialog::HelpDialog;
-use image_pane::{ImagePane, ImagePaneMode};
+use image_pane::ImagePane;
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect as RatatuiRect, Size as RatatuiSize};
 use rename_dialog::RenameDialog;
@@ -125,13 +125,11 @@ pub fn render(
         }
     }
 
-    let image_mode = match state.overlay {
-        None => ImagePaneMode::Full,
-        Some(..) => ImagePaneMode::Background,
-    };
-    let image_pane = ImagePane::new(theme, &state.image, image_mode);
-    image_pane.register_mouse_area(&mut render_result, layout.image);
-    frame.render_widget(image_pane, layout.image);
+    if state.overlay.is_none() {
+        let image_pane = ImagePane::new(theme, &state.image);
+        image_pane.register_mouse_area(&mut render_result, layout.image);
+        frame.render_widget(image_pane, layout.image);
+    }
 
     if let Some(ref overlay) = state.overlay {
         match overlay.kind {

@@ -9,22 +9,15 @@ use ratatui_image::Image;
 use std::sync::OnceLock;
 use std::time::Instant;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ImagePaneMode {
-    Full,
-    Background,
-}
-
 #[derive(Debug)]
 pub struct ImagePane<'a> {
     theme: Theme,
     image: &'a ImageState,
-    mode: ImagePaneMode,
 }
 
 impl<'a> ImagePane<'a> {
-    pub fn new(theme: Theme, image: &'a ImageState, mode: ImagePaneMode) -> Self {
-        Self { theme, image, mode }
+    pub fn new(theme: Theme, image: &'a ImageState) -> Self {
+        Self { theme, image }
     }
 
     pub fn register_mouse_area(&self, render_result: &mut RenderResult, area: Rect) {
@@ -60,10 +53,7 @@ impl Widget for ImagePane<'_> {
                 buf,
             ),
             ImageState::Ready(image) | ImageState::Updating(image, _) => {
-                let protocol = match self.mode {
-                    ImagePaneMode::Full => image.protocol(),
-                    ImagePaneMode::Background => image.halfblock_protocol(),
-                };
+                let protocol = image.protocol();
                 let size = protocol.size();
                 let image_widget = Image::new(protocol);
 

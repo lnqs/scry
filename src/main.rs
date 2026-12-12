@@ -25,7 +25,7 @@ use geometry::Size;
 use image_loader::ImageLoader;
 use overlay::OverlayPhase;
 use ratatui::DefaultTerminal;
-use ratatui_image::picker::{Picker, ProtocolType};
+use ratatui_image::picker::Picker;
 use signals::{JobControl, JobControlAction, Shutdown};
 use std::time::{Duration, Instant};
 use terminal::TerminalSession;
@@ -79,8 +79,6 @@ async fn main() {
 async fn run() -> Result<(), AppError> {
     let args = cli::parse();
     let picker = Picker::from_query_stdio()?;
-    let mut halfblock_picker = picker.clone();
-    halfblock_picker.set_protocol_type(ProtocolType::Halfblocks);
     let _vips = VipsInstance::new("scry", true)?;
     vips::set_concurrency(VIPS_CONCURRENCY);
     let mut shutdown_signals = Shutdown::setup()?;
@@ -92,7 +90,7 @@ async fn run() -> Result<(), AppError> {
     let mut event_stream = crossterm::event::EventStream::new();
 
     let font_size = picker.font_size();
-    let (image_loader, mut image_loader_results) = ImageLoader::new(picker, halfblock_picker);
+    let (image_loader, mut image_loader_results) = ImageLoader::new(picker);
     let mut app = App::new(
         image_loader,
         &args.path,

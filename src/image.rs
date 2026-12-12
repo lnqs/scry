@@ -99,7 +99,6 @@ pub struct Image {
     memory_usage: usize,
     file_size: u64,
     protocol: Protocol,
-    halfblock_protocol: Protocol,
 }
 
 impl fmt::Debug for Image {
@@ -116,7 +115,6 @@ impl fmt::Debug for Image {
 impl Image {
     pub fn new(
         picker: &Picker,
-        halfblock_picker: &Picker,
         source: &Path,
         decode_mode: &DecodeMode,
         tag: ImageTag,
@@ -128,18 +126,14 @@ impl Image {
         let (image, pixel_len) = Self::convert_pixels(decoded)?;
 
         let protocol = Self::create_protocol(picker, image.clone(), decode_mode.max_px())?;
-        let halfblock_protocol =
-            Self::create_protocol(halfblock_picker, image, decode_mode.max_px())?;
 
-        let memory_usage = Self::protocol_bytes(&protocol, pixel_len)
-            + Self::protocol_bytes(&halfblock_protocol, pixel_len);
+        let memory_usage = Self::protocol_bytes(&protocol, pixel_len);
 
         Ok(Self {
             dimensions,
             memory_usage,
             file_size: source.metadata()?.len(),
             protocol,
-            halfblock_protocol,
             tag,
         })
     }
@@ -158,10 +152,6 @@ impl Image {
 
     pub fn protocol(&self) -> &Protocol {
         &self.protocol
-    }
-
-    pub fn halfblock_protocol(&self) -> &Protocol {
-        &self.halfblock_protocol
     }
 
     pub fn tag(&self) -> &ImageTag {
