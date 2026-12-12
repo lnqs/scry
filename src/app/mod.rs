@@ -257,7 +257,10 @@ impl App {
             }
             (OverlayKind::Delete(path), OverlayInteraction::Confirm) => {
                 match fs::remove_file(&path) {
-                    Ok(()) => self.state.gallery.update(&[&path]),
+                    Ok(()) => {
+                        self.state.gallery.update(&[&path]);
+                        self.update_image(None);
+                    }
                     Err(error) => self.state.show_error(&format!(
                         "Failed to delete `{}`: {}",
                         path.to_string_lossy(),
