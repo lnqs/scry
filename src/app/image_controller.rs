@@ -122,7 +122,9 @@ impl ImageController {
         viewport.on_navigate();
         let decode_mode = viewport.get_decode_mode(&decode_ctx);
         for step in range {
-            if let Some(path) = state.gallery.peek_at_offset(step).map(Path::to_path_buf) {
+            if step != 0
+                && let Some(path) = state.gallery.peek_at_offset(step).map(Path::to_path_buf)
+            {
                 self.prefetch(&path, &decode_mode);
             }
         }
