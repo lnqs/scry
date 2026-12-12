@@ -113,7 +113,7 @@ impl Image {
         decode_mode: &DecodeMode,
         tag: ImageTag,
     ) -> Result<Self, ImageError> {
-        let native_image = VipsImage::from_file(source)?;
+        let native_image = VipsImage::from_file(source)?.autorot()?;
         let dimensions = Size::new(native_image.width(), native_image.height());
 
         let decoded = Self::decode(native_image, source, decode_mode)?;
