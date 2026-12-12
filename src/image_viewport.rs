@@ -163,6 +163,11 @@ impl ViewState {
         let step = sign * ZOOM_STEP;
         let scale = self.scale(ctx);
         self.zoom = ZoomMode::Manual((scale.saturating_add_signed(step)).max(10));
+        let scaled = ctx.image_px.scaled(self.scale(ctx));
+        let max_px = ctx.max_px();
+
+        self.pan.x = self.pan.x.min(scaled.w.saturating_sub(max_px.w));
+        self.pan.y = self.pan.y.min(scaled.h.saturating_sub(max_px.h));
     }
 
     pub fn on_navigate(&mut self) {
