@@ -168,7 +168,7 @@ impl ImageLoader {
             let tx = tx.clone();
 
             tokio::task::spawn_blocking(move || {
-                let _guard = RunningGuard::new(job_queue.clone(), job.tag.clone());
+                let running_guard = RunningGuard::new(job_queue.clone(), job.tag.clone());
 
                 let image = match catch_unwind(|| {
                     Image::new(
@@ -196,6 +196,7 @@ impl ImageLoader {
                     image,
                 });
 
+                drop(running_guard);
                 ImageLoader::pump(&job_queue, &picker, &halfblock_picker, &tx);
             });
         }
