@@ -85,6 +85,14 @@ pub enum DecodeMode {
     },
 }
 
+impl DecodeMode {
+    fn max_px(self) -> Size {
+        match self {
+            Self::Contain { max_px } | Self::Region { max_px, .. } => max_px,
+        }
+    }
+}
+
 pub struct Image {
     tag: ImageTag,
     dimensions: Size,
@@ -119,8 +127,9 @@ impl Image {
         let decoded = Self::decode(native_image, source, decode_mode)?;
         let (image, pixel_len) = Self::convert_pixels(decoded)?;
 
-        let protocol = Self::create_protocol(picker, image.clone())?;
-        let halfblock_protocol = Self::create_protocol(halfblock_picker, image)?;
+        let protocol = Self::create_protocol(picker, image.clone(), decode_mode.max_px())?;
+        let halfblock_protocol =
+            Self::create_protocol(halfblock_picker, image, decode_mode.max_px())?;
 
         let memory_usage = Self::protocol_bytes(&protocol, pixel_len)
             + Self::protocol_bytes(&halfblock_protocol, pixel_len);
@@ -219,12 +228,16 @@ impl Image {
         Ok((image, pixel_len))
     }
 
-    fn create_protocol(picker: &Picker, image: DynamicImage) -> Result<Protocol, ImageError> {
+    fn create_protocol(
+        picker: &Picker,
+        image: DynamicImage,
+        max_px: Size,
+    ) -> Result<Protocol, ImageError> {
+        // max_px is font_size x pane cells, used so Fit can no-op after vips
         let font_size = picker.font_size();
-
         let cells = RatatuiSize::new(
-            u16::try_from(image.width() / u32::from(font_size.width))?,
-            u16::try_from(image.height() / u32::from(font_size.height))?,
+            u16::try_from(max_px.w / u32::from(font_size.width))?,
+            u16::try_from(max_px.h / u32::from(font_size.height))?,
         );
 
         Ok(picker.new_protocol(image, cells, Resize::Fit(None))?)
