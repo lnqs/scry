@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 /// Terminal image viewer
 #[derive(Debug, Parser)]
-#[command(version, about)]
+#[command(name = "scry", version, about)]
 pub struct Args {
     /// Directory or image file to open
     #[arg(default_value = ".")]

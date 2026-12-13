@@ -1,7 +1,18 @@
 [package]
-name = "scry"
+name = "scry-img"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.100.1"
+description = "Terminal image viewer"
+license = "GPL-3.0-or-later"
+readme = "README.md"
+repository = "https://github.com/lnqs/scry"
+keywords = ["tui", "image", "viewer", "terminal"]
+categories = ["command-line-utilities", "multimedia::images"]
+
+[[bin]]
+name = "scry"
+path = "src/main.rs"
 
 [dependencies]
 arboard = { version = "3.7.0", features = ["wayland-data-control"] }
