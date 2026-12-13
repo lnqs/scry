@@ -100,3 +100,40 @@ impl From<ratatui::layout::Rect> for Rect {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scaled_preserves_aspect_and_handles_edges() {
+        let cases = [
+            (Size::new(200, 100), 50, Size::new(100, 50)),
+            (Size::new(100, 200), 50, Size::new(50, 100)),
+            (Size::new(200, 100), 100, Size::new(200, 100)),
+            (Size::new(0, 100), 50, Size::new(0, 50)),
+            (Size::new(100, 0), 50, Size::new(50, 0)),
+        ];
+
+        for (size, percentage, expected) in cases {
+            assert_eq!(size.scaled(percentage), expected, "{size} @ {percentage}%");
+        }
+    }
+
+    #[test]
+    fn rect_contains_is_half_open() {
+        let rect = Rect::from(ratatui::layout::Rect::new(10, 20, 5, 3));
+
+        let cases = [
+            (Position::new(10, 20), true),
+            (Position::new(14, 22), true),
+            (Position::new(15, 20), false),
+            (Position::new(10, 23), false),
+            (Position::new(9, 20), false),
+        ];
+
+        for (position, expected) in cases {
+            assert_eq!(rect.contains(&position), expected, "{position:?}");
+        }
+    }
+}

@@ -42,3 +42,33 @@ fn fmt_errno(err: &rustix::io::Errno) -> String {
         None => msg,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn is_valid_filename_rejects_paths() {
+        let cases = [
+            ("foo.png", true),
+            ("../x", false),
+            ("", false),
+            ("a/b.png", false),
+        ];
+
+        for (name, expected) in cases {
+            assert_eq!(is_valid_filename(name), expected, "{name:?}");
+        }
+    }
+
+    #[test]
+    fn parse_filename_uses_last_component() {
+        assert_eq!(parse_filename(Path::new("foo.png")).unwrap(), "foo.png");
+        assert_eq!(
+            parse_filename(Path::new("/tmp/foo.png")).unwrap(),
+            "foo.png"
+        );
+        assert!(parse_filename(Path::new("/")).is_err());
+    }
+}

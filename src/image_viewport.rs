@@ -186,3 +186,80 @@ impl ViewState {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ctx(image_px: Size) -> ImageViewportUpdateContext {
+        ImageViewportUpdateContext {
+            image_px,
+            area_cells: Size::new(10, 10),
+            font_size: Size::new(8, 16),
+        }
+    }
+
+    fn decode_ctx() -> ImageViewportDecodeContext {
+        ImageViewportDecodeContext {
+            area_cells: Size::new(10, 10),
+            font_size: Size::new(8, 16),
+        }
+    }
+
+    fn pan_offset(state: &ViewState) -> Position {
+        match state.get_decode_mode(&decode_ctx()) {
+            DecodeMode::Region { offset, .. } => offset,
+            DecodeMode::Contain { .. } => Position::default(),
+        }
+    }
+
+    #[test]
+    fn fit_scale_caps_at_100() {
+        assert_eq!(ctx(Size::new(50, 50)).fit_scale(), 100);
+        assert_eq!(ctx(Size::new(1000, 1000)).fit_scale(), 8);
+    }
+
+    #[test]
+    fn pan_clamps_to_scaled_bounds() {
+        let ctx = ctx(Size::new(1000, 1000));
+        let mut state = ViewState::new();
+        state.cycle_zoom_mode();
+
+        for _ in 0..100 {
+            state.pan(PanDirection::Right, &ctx);
+            state.pan(PanDirection::Down, &ctx);
+        }
+
+        assert_eq!(pan_offset(&state), Position::new(920, 840));
+    }
+
+    #[test]
+    fn zoom_out_floors_at_10() {
+        let ctx = ctx(Size::new(50, 50));
+        let mut state = ViewState::new();
+
+        for _ in 0..20 {
+            state.update_zoom(ZoomDirection::Out, &ctx);
+        }
+
+        assert_eq!(state.zoom(), ZoomMode::Manual(10));
+    }
+
+    #[test]
+    fn on_navigate_resets_unless_preserve_zoom() {
+        let ctx = ctx(Size::new(1000, 1000));
+        let mut state = ViewState::new();
+        state.update_zoom(ZoomDirection::In, &ctx);
+        state.pan(PanDirection::Right, &ctx);
+        state.on_navigate();
+        assert_eq!(state.zoom(), ZoomMode::Fit);
+        assert_eq!(pan_offset(&state), Position::default());
+
+        state.update_zoom(ZoomDirection::In, &ctx);
+        state.pan(PanDirection::Right, &ctx);
+        state.toggle_preserve_zoom();
+        state.on_navigate();
+        assert_eq!(state.zoom(), ZoomMode::Manual(18));
+        assert_eq!(pan_offset(&state), Position::default());
+    }
+}
